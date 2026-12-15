@@ -29,10 +29,16 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 │           │   └── com
 │           │       └── muzrc
 │           │           └── screencopy
-│           │               └── data
-│           │                   ├── AppPreferences.kt
-│           │                   ├── RecorderModels.kt
-│           │                   └── RecordingRepository.kt
+│           │               ├── data
+│           │               │   ├── AppPreferences.kt
+│           │               │   ├── RecorderModels.kt
+│           │               │   └── RecordingRepository.kt
+│           │               └── service
+│           │                   ├── FloatingControlService.kt
+│           │                   ├── ProjectionRequestActivity.kt
+│           │                   ├── RecordingStateHolder.kt
+│           │                   ├── ScreenRecordService.kt
+│           │                   └── ScreenRecorderEngine.kt
 │           └── res
 │               ├── drawable
 │               │   ├── ic_launcher_bg.xml
@@ -51,7 +57,7 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 ├── gradle.properties
 └── settings.gradle.kts
 
-17 directories, 21 files
+18 directories, 26 files
 
 --- TAMAT STRUKTUR FAIL ---
 
@@ -103,12 +109,12 @@ REKOD STATUS KERJA
 [SUDAH DILAKSANAKAN]
 - [Perancangan Penuh] Memuktamadkan enjin rakaman skrin & audio, butang terapung kekal atas skrin (START/PAUSE/STOP), sistem kemaskini manual latar belakang, dan reka bentuk UI 2 skrin.
 - [Persediaan GitHub] Mewujudkan repositori MuzRC/ScreenCopy (branch main), menetapkan 5 GitHub Actions Secrets, serta menjana PANDUAN_HANDOFF_AI.txt dan .github/workflows/build-apk.yml.
-- [Fasa 1] Menjana asas projek Android Gradle (settings.gradle.kts, build.gradle.kts, gradle.properties, app/build.gradle.kts, proguard-rules.pro), AndroidManifest.xml lengkap dengan semua servis & FileProvider, sumber res (ikon adaptif, ikon notifikasi, tema, file_paths.xml, strings.xml), serta lapisan data (RecorderModels.kt, AppPreferences.kt, RecordingRepository.kt).
+- [Fasa 1] Menjana asas projek Android Gradle, AndroidManifest.xml, sumber res (ikon, tema, file_paths.xml, strings.xml), serta lapisan data (RecorderModels.kt, AppPreferences.kt, RecordingRepository.kt).
+- [Fasa 2] Menjana enjin rakaman skrin & audio serta butang terapung (RecordingStateHolder.kt, ScreenRecorderEngine.kt dengan MediaCodec + MediaMuxer + AudioPlaybackCapture + Pause/Resume, ScreenRecordService.kt patuh Android 14/15, ProjectionRequestActivity.kt lutsinar, dan FloatingControlService.kt overlay boleh heret).
 
 [SEDANG DILAKSANAKAN]
-- [Fasa 1] Pengekstrakan fail ZIP Fasa 1 ke dalam repositori tempatan Termux oleh pengguna sebelum meneruskan penjanaan Fasa 2.
+- [Fasa 2] Pengekstrakan fail ZIP Fasa 2 ke dalam repositori tempatan Termux oleh pengguna sebelum meneruskan penjanaan Fasa 3.
 
 [DALAM PERANCANGAN]
-- [Fasa 2] Pembinaan enjin rakaman skrin, audio & butang terapung (RecordingStateHolder.kt, ScreenRecorderEngine.kt, ScreenRecordService.kt, FloatingControlService.kt, ProjectionRequestActivity.kt).
 - [Fasa 3] Pembinaan sistem kemaskini manual dalam app (UpdateModels.kt, UpdateStateHolder.kt, UpdateChecker.kt, UpdateDownloadService.kt, ApkInstaller.kt).
 - [Fasa 4] Pembinaan UI Jetpack Compose lengkap & penyambungan utama (Theme.kt, HomeScreen.kt, SettingsScreen.kt, MainViewModel.kt, MainActivity.kt) diikuti kompilasi penuh APK melalui GitHub Actions.
