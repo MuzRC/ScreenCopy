@@ -6,8 +6,8 @@ PANDUAN HANDOFF AI - PROJEK SCREENCOPY
 Nama Aplikasi : ScreenCopy
 Pencipta      : Musa Bin Sarudin
 Repositori    : https://github.com/MuzRC/ScreenCopy (Branch: main)
-Package Name  : com.muzrc.screencopy (Dicadangkan untuk Fasa 1)
-Teras Teknikal: Native Android (Kotlin, Jetpack Compose, Material 3)
+Package Name  : com.muzrc.screencopy
+Teras Teknikal: Native Android (Kotlin 2.0.21, Jetpack Compose, Material 3, Gradle 8.13, AGP 8.7.3)
 Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_PASSWORD (Aktif)
 
 [AMARAN: STRUKTUR FAIL DI BAWAH TIDAK BOLEH DIPADAM / DIUBAH OLEH AI KECUALI JIKA ADA FAIL YANG DIPADAM ATAU DIUBAH]
@@ -18,9 +18,40 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 │   └── workflows
 │       └── build-apk.yml
 ├── PANDUAN_HANDOFF_AI.txt
-└── README.md
+├── README.md
+├── app
+│   ├── build.gradle.kts
+│   ├── proguard-rules.pro
+│   └── src
+│       └── main
+│           ├── AndroidManifest.xml
+│           ├── java
+│           │   └── com
+│           │       └── muzrc
+│           │           └── screencopy
+│           │               └── data
+│           │                   ├── AppPreferences.kt
+│           │                   ├── RecorderModels.kt
+│           │                   └── RecordingRepository.kt
+│           └── res
+│               ├── drawable
+│               │   ├── ic_launcher_bg.xml
+│               │   ├── ic_launcher_fg.xml
+│               │   ├── ic_notif_download.xml
+│               │   └── ic_notif_record.xml
+│               ├── mipmap-anydpi-v26
+│               │   ├── ic_launcher.xml
+│               │   └── ic_launcher_round.xml
+│               ├── values
+│               │   ├── strings.xml
+│               │   └── themes.xml
+│               └── xml
+│                   └── file_paths.xml
+├── build.gradle.kts
+├── gradle.properties
+└── settings.gradle.kts
 
-2 directories, 3 files
+17 directories, 21 files
 
 --- TAMAT STRUKTUR FAIL ---
 
@@ -38,43 +69,46 @@ ARAHAN TETAP UNTUK AI (ARAHAN INI DILARANG DIPADAM)
 ==================================================
 SPESIFIKASI & PELAN DIPERSETUJUI
 ==================================================
-1. Enjin Rakaman Skrin:
-   - Menggunakan MediaProjection API + Foreground Service (jenis mediaProjection).
+1. Enjin Rakaman Skrin & Audio:
+   - Menggunakan MediaProjection API + Foreground Service (jenis mediaProjection|microphone).
    - Enjin pengekodan seragam menggunakan MediaCodec + MediaMuxer untuk menyokong penukaran sumber audio secara fleksibel.
-   - Simpanan terus ke Galeri melalui MediaStore API (Movies/ScreenCopy) tanpa izin storan lama.
-   - Sokongan Pause/Resume serta urutan startForeground yang patuh Android 14+.
+   - Simpanan terus ke Galeri melalui MediaStore API (Movies/ScreenCopy) tanpa izin storan lama untuk Android 10+.
+   - Sokongan Pause/Resume dengan pelarasan timestamp PTS serta urutan startForeground yang patuh Android 14/15.
 
-2. Tetapan Rakaman (Disimpan melalui DataStore):
+2. Butang Terapung (Floating Control Overlay):
+   - Kekal terapung di atas skrin (boleh heret & melekat tepi, separa lutsinar) supaya senang tekan START/PAUSE/STOP dari mana-mana app.
+   - Dijalankan melalui FloatingControlService (Foreground Service jenis specialUse) dengan izin SYSTEM_ALERT_WINDOW.
+   - Disokong oleh ProjectionRequestActivity lutsinar supaya tekan START terus minta izin MediaProjection tanpa membuka UI utama.
+   - Boleh dihidupkan/dimatikan (On/Off, lalai On) di skrin Settings.
+
+3. Tetapan Rakaman (Disimpan melalui DataStore):
    - Video: Resolusi (720p, 1080p, Ikut Skrin Asal), FPS (30/60), Bitrate (Auto, 6 Mbps, 12 Mbps), Orientasi (Auto, Potret, Landskap).
    - Audio: Pilihan di Settings — Senyap, Mikrofon, Audio Dalaman (Internal Audio via AudioPlaybackCapture untuk Android 10+), atau Mic + Audio Dalaman.
-   - Kelakuan: Kiraan Detik (Tiada / 3s / 5s) dan Auto-Minimize apabila rakaman bermula.
+   - Kelakuan: Kiraan Detik (Tiada / 3s / 5s), Auto-Minimize apabila rakaman bermula, dan Suis Butang Terapung.
 
-3. Antaramuka (2 Skrin Sahaja — Tema Gelap Material 3 Lalai):
+4. Antaramuka (2 Skrin Sahaja — Tema Gelap Material 3 Lalai):
    - Skrin Utama: TopAppBar (Nama App & ikon Settings), Bar Status Tetapan (chips Resolusi/FPS, Mod Audio tukar pantas via bottom sheet, Countdown), Zon Tengah (Senarai rakaman dengan Main/Kongsi/Padam & kad pemasa aktif semasa merakam), Zon Bawah (Butang Mula Rakam -> bertukar ke Jeda/Sambung & Berhenti).
-   - Skrin Settings: Kad Tetapan Video, Tetapan Audio & Kelakuan, Storan & Semakan Izin Pantas (Notifikasi, Mikrofon, Pasang APK), dan Kad Kemaskini Manual 5-Keadaan.
-   - Notifikasi: Kawalan Jeda/Sambung & Berhenti semasa rakaman, serta bar kemajuan % semasa muat turun kemaskini.
+   - Skrin Settings: Kad Tetapan Video, Tetapan Audio & Kelakuan (termasuk suis Butang Terapung), Storan & Semakan Izin Pantas (Notifikasi, Mikrofon, Papar Atas App Lain, Pasang APK), dan Kad Kemaskini Manual 5-Keadaan.
+   - Notifikasi: Kawalan Jeda/Sambung & Berhenti semasa rakaman, notifikasi ringan butang terapung aktif, serta bar kemajuan % semasa muat turun kemaskini.
 
-4. Sistem Kemaskini Manual Dalam App:
+5. Sistem Kemaskini Manual Dalam App:
    - Semakan versi manual merujuk fail version.json di repositori GitHub MuzRC/ScreenCopy.
-   - Muat turun fail APK secara berterusan walaupun skrin padam menggunakan Foreground Service (jenis dataSync) + OkHttp dengan live progress StateFlow.
-   - Simpanan APK dalam folder dalaman app (getExternalFilesDir/Downloads) & semakan integriti saiz/pakej sebelum pemasangan.
+   - Muat turun fail APK secara berterusan walaupun skrin padam menggunakan Foreground Service (jenis dataSync) + PARTIAL_WAKE_LOCK + OkHttp dengan live progress StateFlow.
+   - Simpanan APK dalam folder dalaman app (getExternalFilesDir/Download) & semakan integriti saiz/pakej sebelum pemasangan.
    - Butang Pasang APK (Install) selepas muat turun 100% menggunakan FileProvider dan semakan izin REQUEST_INSTALL_PACKAGES.
 
 ==================================================
 REKOD STATUS KERJA
 ==================================================
 [SUDAH DILAKSANAKAN]
-- [Perancangan Enjin] Memuktamadkan enjin rakaman skrin natif (MediaProjection, Foreground Service, MediaCodec + MediaMuxer, MediaStore) serta 4 pilihan mod audio di Settings.
-- [Perancangan Kemaskini] Memuktamadkan sistem semakan versi manual, muat turun latar belakang (Foreground Service dataSync) walau skrin padam, dan pemasangan APK terus dalam app.
-- [Perancangan UI/UX] Memuktamadkan pelan 2 skrin (Skrin Utama, Skrin Settings dengan kad update 5-keadaan, dan panel Notifikasi).
-- [Persediaan GitHub] Mewujudkan repositori MuzRC/ScreenCopy (branch main) dan menetapkan semua 5 GitHub Actions Secrets (GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_PASSWORD).
-- [Setup CI/CD & Handoff] Mengemaskini PANDUAN_HANDOFF_AI.txt dan menyediakan fail aliran kerja .github/workflows/build-apk.yml khas untuk projek ScreenCopy (tanpa binaan Rust, sokongan auto-versioning, release notes Gemini, sign APK, GitHub Release, dan auto-kemaskini version.json).
+- [Perancangan Penuh] Memuktamadkan enjin rakaman skrin & audio, butang terapung kekal atas skrin (START/PAUSE/STOP), sistem kemaskini manual latar belakang, dan reka bentuk UI 2 skrin.
+- [Persediaan GitHub] Mewujudkan repositori MuzRC/ScreenCopy (branch main), menetapkan 5 GitHub Actions Secrets, serta menjana PANDUAN_HANDOFF_AI.txt dan .github/workflows/build-apk.yml.
+- [Fasa 1] Menjana asas projek Android Gradle (settings.gradle.kts, build.gradle.kts, gradle.properties, app/build.gradle.kts, proguard-rules.pro), AndroidManifest.xml lengkap dengan semua servis & FileProvider, sumber res (ikon adaptif, ikon notifikasi, tema, file_paths.xml, strings.xml), serta lapisan data (RecorderModels.kt, AppPreferences.kt, RecordingRepository.kt).
 
 [SEDANG DILAKSANAKAN]
-- [Setup CI/CD & Handoff] Penghantaran (git push) fail PANDUAN_HANDOFF_AI.txt dan .github/workflows/build-apk.yml ke repositori MuzRC/ScreenCopy melalui Termux.
+- [Fasa 1] Pengekstrakan fail ZIP Fasa 1 ke dalam repositori tempatan Termux oleh pengguna sebelum meneruskan penjanaan Fasa 2.
 
 [DALAM PERANCANGAN]
-- [Fasa 1] Penjanaan asas projek Android Gradle (settings.gradle.kts, build.gradle.kts, gradle.properties, app/build.gradle.kts, proguard-rules.pro, AndroidManifest.xml, file_paths.xml, sumber res/ikon/tema, dan lapisan DataStore tetapan).
-- [Fasa 2] Pembinaan enjin rakaman skrin & audio (MediaProjection, ScreenRecordService, pengekod MediaCodec + MediaMuxer, AudioPlaybackCapture, Pause/Resume, dan simpanan MediaStore).
-- [Fasa 3] Pembinaan sistem kemaskini manual dalam app (UpdateChecker baca version.json, UpdateDownloadService latar belakang walau skrin padam, semakan integriti, dan pemasangan APK via FileProvider).
-- [Fasa 4] Pembinaan UI Jetpack Compose lengkap (Skrin Utama, senarai video rakaman, Skrin Settings termasuk kad kemaskini 5-keadaan, dan penyambungan penuh dalam MainActivity).
+- [Fasa 2] Pembinaan enjin rakaman skrin, audio & butang terapung (RecordingStateHolder.kt, ScreenRecorderEngine.kt, ScreenRecordService.kt, FloatingControlService.kt, ProjectionRequestActivity.kt).
+- [Fasa 3] Pembinaan sistem kemaskini manual dalam app (UpdateModels.kt, UpdateStateHolder.kt, UpdateChecker.kt, UpdateDownloadService.kt, ApkInstaller.kt).
+- [Fasa 4] Pembinaan UI Jetpack Compose lengkap & penyambungan utama (Theme.kt, HomeScreen.kt, SettingsScreen.kt, MainViewModel.kt, MainActivity.kt) diikuti kompilasi penuh APK melalui GitHub Actions.

@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bingkai Skrin -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E2E8F0"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M28,34 L80,34 C83,34 86,37 86,40 L86,68 C86,71 83,74 80,74 L28,74 C25,74 22,71 22,68 L22,40 C22,37 25,34 28,34 Z" />
+    <!-- Bulatan Rakam Merah -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M54,43 A11,11 0 1,0 54,65 A11,11 0 1,0 54,43 Z" />
+    <!-- Gelang Luar Merah Lembut -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#66EF4444"
+        android:strokeWidth="2.5"
+        android:pathData="M54,39 A15,15 0 1,0 54,69 A15,15 0 1,0 54,39 Z" />
+</vector>

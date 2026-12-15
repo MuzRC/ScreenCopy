@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ScreenCopy" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#FF0E1117</item>
+        <item name="android:navigationBarColor">#FF0E1117</item>
+        <item name="android:windowBackground">#FF0E1117</item>
+    </style>
+
+    <style name="Theme.ScreenCopy.Transparent" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>
