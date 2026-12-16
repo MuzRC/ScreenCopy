@@ -1,10 +1,10 @@
 {
-  "versionCode": 10,
-  "versionName": "1.0.10",
-  "latestVersion": "1.0.10",
-  "apkUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.10/ScreenCopy-v1.0.10-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.10/ScreenCopy-v1.0.10-signed.apk",
-  "size": 11601682,
-  "releaseNotes": "- Mem",
+  "versionCode": 14,
+  "versionName": "1.0.14",
+  "latestVersion": "1.0.14",
+  "apkUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.14/ScreenCopy-v1.0.14-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.14/ScreenCopy-v1.0.14-signed.apk",
+  "size": 11667218,
+  "releaseNotes": "- Menambah sokongan pertukaran bahasa antara Bahasa Melayu dan Bahasa Inggeris terus dari tetapan aplikasi.\n- Memperkenalkan fungsi penyesuaian automatik kualiti video kepada resolusi 1080p untuk hasil rakaman yang lebih baik.\n- Menambah tetapan untuk menyembunyikan butang terapung semasa merakam.\n- Membawa ciri pintasan zon *double-tap* untuk kawalan rakaman yang lebih pantas.\n- Membolehkan rakaman berhenti secara automatik apabila skrin peranti dipadamkan.\n- Memperbaiki kestabilan aplikasi agar rakaman berjalan lancar tanpa ralat penyiapan fail.\n- Menambah sistem log ralat di latar belakang untuk penambahbaikan prestasi berterusan.",
   "updatedAt": "2026-12-16"
 }
