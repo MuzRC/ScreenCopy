@@ -15,6 +15,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,12 +24,14 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.muzrc.screencopy.R
 import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppPreferences
 import com.muzrc.screencopy.data.AppStrings
+import com.muzrc.screencopy.data.ErrorLogger
 import com.muzrc.screencopy.data.RecordingStatus
 import com.muzrc.screencopy.data.RecordingUiState
 import com.muzrc.screencopy.data.StringsProvider
@@ -36,19 +39,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 class FloatingControlService : Service() {
 
     companion object {
+        private const val TAG = "FloatingControlService"
         const val ACTION_SHOW = "com.muzrc.screencopy.action.FLOATING_SHOW"
         const val ACTION_HIDE = "com.muzrc.screencopy.action.FLOATING_HIDE"
 
         private const val CHANNEL_FLOATING = "screencopy_floating_channel"
         private const val NOTIF_FLOATING_ID = 1003
+        private const val DOUBLE_TAP_WINDOW_MS = 420L
 
         fun startOverlay(context: Context) {
             if (!Settings.canDrawOverlays(context)) return
@@ -83,11 +86,17 @@ class FloatingControlService : Service() {
     private var isExpanded = false
     private var latestState = RecordingUiState()
     private var currentLanguage: AppLanguage = AppLanguage.BM
+    private var hideWhileRecording: Boolean = false
+    private var invisibleDoubleTapStop: Boolean = true
+
+    private var isInInvisibleZoneMode = false
+    private var lastInvisibleTapElapsed = 0L
 
     private fun strings(): AppStrings = StringsProvider.of(currentLanguage)
 
     override fun onCreate() {
         super.onCreate()
+        ErrorLogger.init(applicationContext)
         preferences = AppPreferences(applicationContext)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -115,7 +124,7 @@ class FloatingControlService : Service() {
                 if (rootContainer == null) {
                     createOverlayView()
                     observeRecordingState()
-                    observeLanguageChanges()
+                    observePreferencesChanges()
                 }
                 RecordingStateHolder.setFloatingActive(true)
             }
@@ -285,6 +294,21 @@ class FloatingControlService : Service() {
         val slop = dp(8)
 
         view.setOnTouchListener { _, event ->
+            if (isInInvisibleZoneMode) {
+                if (event.action == MotionEvent.ACTION_UP) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastInvisibleTapElapsed <= DOUBLE_TAP_WINDOW_MS) {
+                        lastInvisibleTapElapsed = 0L
+                        ErrorLogger.logInfo(TAG, "Invisible double-tap detected -> stopping recording.", applicationContext)
+                        Toast.makeText(applicationContext, strings().toastDoubleTapStopped, Toast.LENGTH_SHORT).show()
+                        ScreenRecordService.sendStop(applicationContext)
+                    } else {
+                        lastInvisibleTapElapsed = now
+                    }
+                }
+                return@setOnTouchListener true
+            }
+
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = layoutParams.x
@@ -393,7 +417,7 @@ class FloatingControlService : Service() {
         serviceScope.launch {
             RecordingStateHolder.state.collect { state ->
                 latestState = state
-                if (state.status == RecordingStatus.COUNTDOWN) {
+                if (state.status == RecordingStatus.COUNTDOWN || state.status == RecordingStatus.IDLE) {
                     isExpanded = false
                 }
                 renderState(state)
@@ -401,17 +425,43 @@ class FloatingControlService : Service() {
         }
     }
 
-    private fun observeLanguageChanges() {
+    private fun observePreferencesChanges() {
         serviceScope.launch {
-            preferences.settingsFlow
-                .map { it.language }
-                .distinctUntilChanged()
-                .collect { lang ->
-                    currentLanguage = lang
+            preferences.settingsFlow.collect { settings ->
+                val langChanged = currentLanguage != settings.language
+                currentLanguage = settings.language
+                hideWhileRecording = settings.hideFloatingWhileRecording
+                invisibleDoubleTapStop = settings.invisibleDoubleTapStop
+
+                if (langChanged) {
                     ensureChannel(strings())
-                    renderState(latestState)
                     notificationManager.notify(NOTIF_FLOATING_ID, buildNotification())
                 }
+                renderState(latestState)
+            }
+        }
+    }
+
+    private fun updateWindowTouchable(touchable: Boolean, forceSizePx: Int? = null) {
+        val container = rootContainer ?: return
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        val desiredFlags = if (touchable) {
+            baseFlags
+        } else {
+            baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        val desiredW = forceSizePx ?: WindowManager.LayoutParams.WRAP_CONTENT
+        val desiredH = forceSizePx ?: WindowManager.LayoutParams.WRAP_CONTENT
+
+        if (layoutParams.flags != desiredFlags ||
+            layoutParams.width != desiredW ||
+            layoutParams.height != desiredH
+        ) {
+            layoutParams.flags = desiredFlags
+            layoutParams.width = desiredW
+            layoutParams.height = desiredH
+            runCatching { windowManager.updateViewLayout(container, layoutParams) }
         }
     }
 
@@ -423,6 +473,44 @@ class FloatingControlService : Service() {
         val primary = btnStartOrStop ?: return
         val secondary = btnPauseOrClose ?: return
         val s = strings()
+
+        val isActivelyRecording = state.status == RecordingStatus.RECORDING ||
+            state.status == RecordingStatus.PAUSED
+
+        // Mod Auto-Sembunyi semasa rakaman berjalan (video 100% bersih)
+        if (isActivelyRecording && hideWhileRecording) {
+            isExpanded = false
+            controls.visibility = View.GONE
+            if (invisibleDoubleTapStop) {
+                // Zon Double-Tap Halimunan (0% kelihatan di skrin & video, tetapi terima ketik 2x di tepi)
+                isInInvisibleZoneMode = true
+                container.visibility = View.VISIBLE
+                container.alpha = 1f
+                container.background = null
+                container.elevation = 0f
+                dot.text = ""
+                dot.setTextColor(Color.TRANSPARENT)
+                timer.text = ""
+                timer.setTextColor(Color.TRANSPARENT)
+                updateWindowTouchable(touchable = true, forceSizePx = dp(56))
+            } else {
+                // Hilang sepenuhnya & 100% tembus sentuhan
+                isInInvisibleZoneMode = false
+                lastInvisibleTapElapsed = 0L
+                container.visibility = View.GONE
+                updateWindowTouchable(touchable = false)
+            }
+            return
+        }
+
+        // Pulihkan paparan butang biasa
+        isInInvisibleZoneMode = false
+        lastInvisibleTapElapsed = 0L
+        container.visibility = View.VISIBLE
+        container.background = pillDrawable(Color.parseColor("#D9161D2A"), Color.parseColor("#5594A3B8"))
+        container.elevation = dp(8).toFloat()
+        timer.setTextColor(Color.parseColor("#F1F5F9"))
+        updateWindowTouchable(touchable = true)
 
         when (state.status) {
             RecordingStatus.IDLE -> {

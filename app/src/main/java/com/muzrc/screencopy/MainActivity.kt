@@ -2,6 +2,8 @@ package com.muzrc.screencopy
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -113,6 +115,8 @@ class MainActivity : ComponentActivity() {
                 val isLoadingRecordings by viewModel.isLoadingRecordings.collectAsState()
                 val permissions by viewModel.permissions.collectAsState()
                 val updateState by viewModel.updateState.collectAsState()
+                val errorLogText by viewModel.errorLogText.collectAsState()
+                val errorLogCount by viewModel.errorLogCount.collectAsState()
 
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
@@ -133,6 +137,8 @@ class MainActivity : ComponentActivity() {
                         settings = settings,
                         permissions = permissions,
                         updateState = updateState,
+                        errorLogText = errorLogText,
+                        errorLogCount = errorLogCount,
                         onBack = { showSettingsScreen = false },
                         onSetLanguage = viewModel::setLanguage,
                         onSetResolution = viewModel::setResolution,
@@ -143,12 +149,20 @@ class MainActivity : ComponentActivity() {
                         onSetCountdown = viewModel::setCountdown,
                         onSetAutoMinimize = viewModel::setAutoMinimize,
                         onToggleFloatingButton = ::handleToggleFloating,
+                        onSetHideFloatingWhileRecording = viewModel::setHideFloatingWhileRecording,
+                        onSetInvisibleDoubleTapStop = viewModel::setInvisibleDoubleTapStop,
+                        onSetStopOnScreenOff = viewModel::setStopOnScreenOff,
                         onRequestNotificationPermission = ::requestNotificationPermission,
                         onRequestMicPermission = {
                             micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
                         onRequestOverlayPermission = { openOverlayPermissionSettings(enableAfter = false) },
                         onRequestInstallPermission = { openInstallPermissionSettings(installAfter = false) },
+                        onCopyErrorLog = ::copyErrorLogToClipboard,
+                        onClearErrorLog = {
+                            viewModel.clearErrorLog()
+                            Toast.makeText(this, currentStrings().toastLogCleared, Toast.LENGTH_SHORT).show()
+                        },
                         onCheckUpdate = viewModel::checkForUpdate,
                         onStartUpdateDownload = viewModel::startUpdateDownload,
                         onCancelUpdateDownload = viewModel::cancelUpdateDownload,
@@ -221,6 +235,13 @@ class MainActivity : ComponentActivity() {
                 handleInstallDownloadedApk()
             }
         }
+    }
+
+    private fun copyErrorLogToClipboard() {
+        val report = viewModel.getFullErrorReport()
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ScreenCopy Error Log", report))
+        Toast.makeText(this, currentStrings().toastLogCopied, Toast.LENGTH_SHORT).show()
     }
 
     private fun requestNotificationPermissionOnStartupIfNeeded() {

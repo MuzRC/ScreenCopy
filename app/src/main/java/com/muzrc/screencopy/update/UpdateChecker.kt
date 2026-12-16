@@ -4,6 +4,7 @@ import android.content.Context
 import com.muzrc.screencopy.BuildConfig
 import com.muzrc.screencopy.data.AppPreferences
 import com.muzrc.screencopy.data.AppStrings
+import com.muzrc.screencopy.data.ErrorLogger
 import com.muzrc.screencopy.data.StringsProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit
 
 object UpdateChecker {
 
+    private const val TAG = "UpdateChecker"
     private const val REPO_OWNER = "MuzRC"
     private const val REPO_NAME = "ScreenCopy"
     private const val VERSION_JSON_URL =
@@ -71,12 +73,13 @@ object UpdateChecker {
         UpdateStateHolder.setChecking()
 
         val result = withContext(Dispatchers.IO) {
-            fetchFromVersionJson(s) ?: fetchFromGitHubReleaseFallback(s)
+            fetchFromVersionJson(context, s) ?: fetchFromGitHubReleaseFallback(context, s)
         }
 
         prefs.setLastUpdateCheckMs(System.currentTimeMillis())
 
         if (result == null) {
+            ErrorLogger.logError(TAG, "Update check failed for both version.json and GitHub Releases.", null, context)
             UpdateStateHolder.setError(
                 message = s.updCheckFailed,
                 keepAvailableIfPossible = false
@@ -133,7 +136,7 @@ object UpdateChecker {
         }
     }
 
-    private fun fetchFromVersionJson(s: AppStrings): UpdateInfo? {
+    private fun fetchFromVersionJson(context: Context, s: AppStrings): UpdateInfo? {
         val url = "$VERSION_JSON_URL?t=${System.currentTimeMillis()}"
         val request = Request.Builder()
             .url(url)
@@ -143,7 +146,10 @@ object UpdateChecker {
 
         return runCatching {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
+                if (!response.isSuccessful) {
+                    ErrorLogger.logInfo(TAG, "version.json HTTP ${response.code}", context)
+                    return@use null
+                }
                 val body = response.body?.string()?.trim().orEmpty()
                 if (body.isEmpty()) return@use null
 
@@ -171,10 +177,12 @@ object UpdateChecker {
                     updatedAt = updatedAt
                 )
             }
+        }.onFailure {
+            ErrorLogger.logError(TAG, "fetchFromVersionJson exception", it, context)
         }.getOrNull()
     }
 
-    private fun fetchFromGitHubReleaseFallback(s: AppStrings): UpdateInfo? {
+    private fun fetchFromGitHubReleaseFallback(context: Context, s: AppStrings): UpdateInfo? {
         val request = Request.Builder()
             .url(GITHUB_LATEST_RELEASE_URL)
             .header("Accept", "application/vnd.github+json")
@@ -183,7 +191,10 @@ object UpdateChecker {
 
         return runCatching {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
+                if (!response.isSuccessful) {
+                    ErrorLogger.logInfo(TAG, "GitHub releases API HTTP ${response.code}", context)
+                    return@use null
+                }
                 val body = response.body?.string()?.trim().orEmpty()
                 if (body.isEmpty()) return@use null
 
@@ -216,6 +227,8 @@ object UpdateChecker {
                     updatedAt = publishedAt
                 )
             }
+        }.onFailure {
+            ErrorLogger.logError(TAG, "fetchFromGitHubReleaseFallback exception", it, context)
         }.getOrNull()
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,16 +22,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -59,8 +65,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,6 +77,7 @@ import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppStrings
 import com.muzrc.screencopy.data.AudioSourceMode
 import com.muzrc.screencopy.data.CountdownOption
+import com.muzrc.screencopy.data.ErrorLogger
 import com.muzrc.screencopy.data.FrameRate
 import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.RecordingRepository
@@ -109,6 +118,8 @@ fun SettingsScreen(
     settings: RecorderSettings,
     permissions: PermissionStatus,
     updateState: UpdateUiState,
+    errorLogText: String,
+    errorLogCount: Int,
     onBack: () -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSetResolution: (VideoResolution) -> Unit,
@@ -119,10 +130,15 @@ fun SettingsScreen(
     onSetCountdown: (CountdownOption) -> Unit,
     onSetAutoMinimize: (Boolean) -> Unit,
     onToggleFloatingButton: (Boolean) -> Unit,
+    onSetHideFloatingWhileRecording: (Boolean) -> Unit,
+    onSetInvisibleDoubleTapStop: (Boolean) -> Unit,
+    onSetStopOnScreenOff: (Boolean) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestMicPermission: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onRequestInstallPermission: () -> Unit,
+    onCopyErrorLog: () -> Unit,
+    onClearErrorLog: () -> Unit,
     onCheckUpdate: () -> Unit,
     onStartUpdateDownload: () -> Unit,
     onCancelUpdateDownload: () -> Unit,
@@ -132,6 +148,7 @@ fun SettingsScreen(
     val lang = settings.language
     val s = StringsProvider.of(lang)
     var activeDialog by remember { mutableStateOf<SettingsDialogType?>(null) }
+    var showLogDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = BgDark,
@@ -233,6 +250,29 @@ fun SettingsScreen(
                     checked = settings.floatingButtonEnabled,
                     onCheckedChange = onToggleFloatingButton
                 )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    title = s.hideFloatingTitle,
+                    subtitle = s.hideFloatingSubtitle,
+                    checked = settings.hideFloatingWhileRecording,
+                    enabled = settings.floatingButtonEnabled,
+                    onCheckedChange = onSetHideFloatingWhileRecording
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    title = s.invisibleDoubleTapTitle,
+                    subtitle = s.invisibleDoubleTapSubtitle,
+                    checked = settings.invisibleDoubleTapStop,
+                    enabled = settings.floatingButtonEnabled && settings.hideFloatingWhileRecording,
+                    onCheckedChange = onSetInvisibleDoubleTapStop
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    title = s.stopOnScreenOffTitle,
+                    subtitle = s.stopOnScreenOffSubtitle,
+                    checked = settings.stopOnScreenOff,
+                    onCheckedChange = onSetStopOnScreenOff
+                )
             }
 
             // C. Storan & Semakan Izin
@@ -281,7 +321,16 @@ fun SettingsScreen(
                 )
             }
 
-            // D. Kad Kemaskini Manual 5-Keadaan
+            // D. Kad Diagnostik & Log Ralat
+            ErrorLogCard(
+                strings = s,
+                entryCount = errorLogCount,
+                onViewLog = { showLogDialog = true },
+                onCopyLog = onCopyErrorLog,
+                onClearLog = onClearErrorLog
+            )
+
+            // E. Kad Kemaskini Manual 5-Keadaan
             ManualUpdateCard(
                 strings = s,
                 updateState = updateState,
@@ -303,6 +352,68 @@ fun SettingsScreen(
                     .padding(vertical = 8.dp)
             )
         }
+    }
+
+    if (showLogDialog) {
+        val displayBody = remember(errorLogText) {
+            val header = ErrorLogger.getDeviceHeader()
+            if (errorLogText.isBlank()) {
+                "$header\n(${s.errorLogEmpty})"
+            } else {
+                "$header\n$errorLogText"
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showLogDialog = false },
+            containerColor = SurfaceDark,
+            titleContentColor = TextPrimary,
+            title = {
+                Text(
+                    text = s.logDialogTitle,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 160.dp, max = 380.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(BgDark)
+                        .border(1.dp, OutlineSubtle, RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp)
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = displayBody,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onCopyErrorLog) {
+                    Text(s.copyLogButton, color = AccentBlue, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (errorLogCount > 0) {
+                        TextButton(onClick = onClearErrorLog) {
+                            Text(s.clearLogButton, color = RecordRed)
+                        }
+                    }
+                    TextButton(onClick = { showLogDialog = false }) {
+                        Text(s.close, color = TextSecondary)
+                    }
+                }
+            }
+        )
     }
 
     when (activeDialog) {
@@ -395,6 +506,100 @@ fun SettingsScreen(
         }
 
         null -> Unit
+    }
+}
+
+@Composable
+private fun ErrorLogCard(
+    strings: AppStrings,
+    entryCount: Int,
+    onViewLog: () -> Unit,
+    onCopyLog: () -> Unit,
+    onClearLog: () -> Unit
+) {
+    SettingsSectionCard(title = strings.sectionErrorLog) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.BugReport,
+                    contentDescription = null,
+                    tint = if (entryCount > 0) AccentAmber else AccentBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.errorLogTitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (entryCount > 0) strings.errorLogCount(entryCount) else strings.errorLogEmpty,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onViewLog,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Visibility,
+                        contentDescription = null,
+                        tint = AccentBlue,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.viewLogButton, color = TextPrimary, fontSize = 13.sp)
+                }
+
+                Button(
+                    onClick = onCopyLog,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SurfaceElevated,
+                        contentColor = AccentBlue
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.copyLogButton, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+
+                OutlinedIconButton(
+                    onClick = onClearLog,
+                    enabled = entryCount > 0,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = strings.clearLogButton,
+                        tint = if (entryCount > 0) RecordRed else TextSecondary.copy(alpha = 0.4f)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -552,12 +757,14 @@ private fun SettingsSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -578,6 +785,7 @@ private fun SettingsSwitchRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,

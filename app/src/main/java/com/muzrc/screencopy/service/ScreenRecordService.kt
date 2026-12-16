@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjectionManager
@@ -23,6 +25,7 @@ import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppPreferences
 import com.muzrc.screencopy.data.AppStrings
 import com.muzrc.screencopy.data.AudioSourceMode
+import com.muzrc.screencopy.data.ErrorLogger
 import com.muzrc.screencopy.data.PreparedVideoOutput
 import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.RecordingRepository
@@ -98,15 +101,27 @@ class ScreenRecordService : Service() {
     private var timerJob: Job? = null
 
     private var activeLanguage: AppLanguage = AppLanguage.BM
+    private var stopOnScreenOffEnabled: Boolean = false
+    private var screenOffReceiverRegistered: Boolean = false
     private var activeAccumulatedMs = 0L
     private var lastResumeElapsedRealtime = 0L
     private var isPaused = false
     private var isStopping = false
 
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF && stopOnScreenOffEnabled && !isStopping) {
+                ErrorLogger.logInfo(TAG, "Screen turned off -> stopping recording automatically.", applicationContext)
+                handleStopRequest()
+            }
+        }
+    }
+
     private fun strings(): AppStrings = StringsProvider.of(activeLanguage)
 
     override fun onCreate() {
         super.onCreate()
+        ErrorLogger.init(applicationContext)
         preferences = AppPreferences(applicationContext)
         repository = RecordingRepository(applicationContext)
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -124,6 +139,28 @@ class ScreenRecordService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun registerScreenOffReceiverIfNeeded() {
+        if (screenOffReceiverRegistered) return
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                screenOffReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            screenOffReceiverRegistered = true
+        }.onFailure {
+            ErrorLogger.logError(TAG, "Failed to register ACTION_SCREEN_OFF receiver", it, applicationContext)
+        }
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        if (!screenOffReceiverRegistered) return
+        runCatching { unregisterReceiver(screenOffReceiver) }
+        screenOffReceiverRegistered = false
+    }
+
     private fun handleStartRequest(intent: Intent) {
         val currentStatus = RecordingStateHolder.state.value.status
         if (currentStatus != RecordingStatus.IDLE) {
@@ -136,6 +173,7 @@ class ScreenRecordService : Service() {
         val fromApp = intent.getBooleanExtra(EXTRA_FROM_APP, false)
 
         if (resultCode == Int.MIN_VALUE || resultData == null) {
+            ErrorLogger.logError(TAG, "Missing MediaProjection resultCode or data intent.", null, applicationContext)
             RecordingStateHolder.setIdle(errorMessage = strings().recErrMissingData)
             stopSelf()
             return
@@ -150,18 +188,32 @@ class ScreenRecordService : Service() {
         startJob = serviceScope.launch {
             val settings = preferences.getSnapshot()
             activeLanguage = settings.language
+            stopOnScreenOffEnabled = settings.stopOnScreenOff
             val s = strings()
             ensureNotificationChannels(s)
 
             // Naik taraf kepada Foreground Service SEBELUM memanggil getMediaProjection (wajib Android 14+)
-            promoteForeground(
-                settings = settings,
-                notification = buildRecordingNotification(
-                    title = s.recPreparingTitle,
-                    text = s.recPreparingText,
-                    showPauseResume = false
+            try {
+                promoteForeground(
+                    settings = settings,
+                    notification = buildRecordingNotification(
+                        title = s.recPreparingTitle,
+                        text = s.recPreparingText,
+                        showPauseResume = false
+                    )
                 )
-            )
+            } catch (t: Throwable) {
+                ErrorLogger.logError(TAG, "startForeground failed", t, applicationContext)
+                RecordingStateHolder.setIdle(
+                    errorMessage = s.recErrEngineFailedDetail("startForeground: ${t.javaClass.simpleName}")
+                )
+                stopSelf()
+                return@launch
+            }
+
+            if (stopOnScreenOffEnabled) {
+                registerScreenOffReceiverIfNeeded()
+            }
 
             if (fromApp && settings.autoMinimize) {
                 minimizeAppToHome()
@@ -187,12 +239,22 @@ class ScreenRecordService : Service() {
             if (!isActive || isStopping) return@launch
 
             val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            val projection = runCatching {
+            val projection = try {
                 projectionManager.getMediaProjection(resultCode, resultData)
-            }.getOrNull()
+            } catch (t: Throwable) {
+                ErrorLogger.logError(TAG, "getMediaProjection threw exception", t, applicationContext)
+                RecordingStateHolder.setIdle(
+                    errorMessage = s.recErrEngineFailedDetail("getMediaProjection: ${t.javaClass.simpleName}")
+                )
+                unregisterScreenOffReceiver()
+                stopForegroundAndSelf()
+                return@launch
+            }
 
             if (projection == null) {
+                ErrorLogger.logError(TAG, "getMediaProjection returned null.", null, applicationContext)
                 RecordingStateHolder.setIdle(errorMessage = s.recErrProjectionFailed)
+                unregisterScreenOffReceiver()
                 stopForegroundAndSelf()
                 return@launch
             }
@@ -221,7 +283,15 @@ class ScreenRecordService : Service() {
                     repository.finalizeVideoOutput(output, 0L, success = false)
                 }
                 currentOutput = null
-                RecordingStateHolder.setIdle(errorMessage = s.recErrEngineFailed)
+                val detail = recorderEngine.lastErrorDetail
+                RecordingStateHolder.setIdle(
+                    errorMessage = if (!detail.isNullOrBlank()) {
+                        s.recErrEngineFailedDetail(detail)
+                    } else {
+                        s.recErrEngineFailed
+                    }
+                )
+                unregisterScreenOffReceiver()
                 stopForegroundAndSelf()
                 return@launch
             }
@@ -259,6 +329,7 @@ class ScreenRecordService : Service() {
     private fun handleStopRequest() {
         if (isStopping) return
         isStopping = true
+        unregisterScreenOffReceiver()
 
         startJob?.cancel()
         startJob = null
@@ -294,10 +365,12 @@ class ScreenRecordService : Service() {
             }
 
             if (savedOk && output != null) {
+                ErrorLogger.logInfo(TAG, "Recording saved: ${output.displayName} (${finalDurationMs}ms)", applicationContext)
                 RecordingStateHolder.setIdle(lastSavedName = output.displayName)
                 RecordingStateHolder.notifyRecordingsChanged()
                 showSavedNotification(output)
             } else {
+                ErrorLogger.logError(TAG, "Recording finished with 0 written video frames.", null, applicationContext)
                 RecordingStateHolder.setIdle(errorMessage = strings().recErrTooShort)
             }
 
@@ -507,6 +580,7 @@ class ScreenRecordService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterScreenOffReceiver()
         timerJob?.cancel()
         startJob?.cancel()
         serviceScope.cancel()

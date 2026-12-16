@@ -22,11 +22,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.DisplayMetrics
-import android.util.Log
 import android.view.Surface
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.muzrc.screencopy.data.AudioSourceMode
+import com.muzrc.screencopy.data.ErrorLogger
 import com.muzrc.screencopy.data.PreparedVideoOutput
 import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.VideoBitrate
@@ -92,9 +92,13 @@ class ScreenRecorderEngine(
 
     private var videoWidth = 1080
     private var videoHeight = 1920
+    private var effectiveFps = 30
     private var screenDensity = 320
 
     var actualAudioMode: AudioSourceMode = AudioSourceMode.NONE
+        private set
+
+    var lastErrorDetail: String? = null
         private set
 
     fun start(): Boolean {
@@ -105,16 +109,33 @@ class ScreenRecorderEngine(
         pauseStartUs.set(0L)
         bytesWritten.set(0L)
         videoFramesWritten.set(0L)
+        lastErrorDetail = null
 
+        var step = "init"
         try {
+            step = "computeDimensions"
             computeDimensions()
+            ErrorLogger.logInfo(
+                TAG,
+                "Start requested: rawTarget=${videoWidth}x${videoHeight}@${effectiveFps}fps, " +
+                    "res=${settings.resolution.name}, bitrate=${settings.bitrate.name}, " +
+                    "orient=${settings.orientation.name}, audio=${settings.audioMode.name}, dpi=$screenDensity",
+                context
+            )
+
+            step = "prepareMuxer"
             prepareMuxer()
+
+            step = "prepareVideoEncoder"
             prepareVideoEncoder()
+
+            step = "prepareAudioPipeline"
             prepareAudioPipelineIfNeeded()
 
+            step = "registerProjectionCallback"
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
-                    Log.i(TAG, "MediaProjection stopped by system.")
+                    ErrorLogger.logInfo(TAG, "MediaProjection stopped by system.", context)
                     if (isRunning.get() && !stopRequested.get()) {
                         onExternalStop()
                     }
@@ -123,6 +144,10 @@ class ScreenRecorderEngine(
             projectionCallback = callback
             mediaProjection.registerCallback(callback, Handler(Looper.getMainLooper()))
 
+            step = "startVideoEncoder"
+            videoEncoder?.start()
+
+            step = "createVirtualDisplay"
             virtualDisplay = mediaProjection.createVirtualDisplay(
                 "ScreenCopyDisplay",
                 videoWidth,
@@ -134,7 +159,7 @@ class ScreenRecorderEngine(
                 null
             )
 
-            videoEncoder?.start()
+            step = "startThreads"
             videoDrainThread = Thread(::runVideoDrainLoop, "ScreenCopy-VideoDrain").apply { start() }
 
             if (audioEnabled) {
@@ -143,9 +168,16 @@ class ScreenRecorderEngine(
                 audioCaptureThread = Thread(::runAudioCaptureLoop, "ScreenCopy-AudioCap").apply { start() }
             }
 
+            ErrorLogger.logInfo(
+                TAG,
+                "Engine started OK: final=${videoWidth}x${videoHeight}@${effectiveFps}fps, audio=$actualAudioMode",
+                context
+            )
             return true
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to start ScreenRecorderEngine", t)
+            val detail = "$step -> ${t.javaClass.simpleName}: ${t.message ?: "unknown"}"
+            lastErrorDetail = detail
+            ErrorLogger.logError(TAG, "Failed at step [$step]", t, context)
             stopAndRelease()
             return false
         }
@@ -210,7 +242,7 @@ class ScreenRecorderEngine(
         synchronized(muxerLock) {
             if (muxerStarted) {
                 runCatching { mediaMuxer?.stop() }
-                    .onFailure { Log.w(TAG, "MediaMuxer stop warning: ${it.message}") }
+                    .onFailure { ErrorLogger.logError(TAG, "MediaMuxer stop warning", it, context) }
             }
             runCatching { mediaMuxer?.release() }
             mediaMuxer = null
@@ -268,9 +300,97 @@ class ScreenRecorderEngine(
         val w = if (targetLandscape) desiredLong else desiredShort
         val h = if (targetLandscape) desiredShort else desiredLong
 
-        // Pastikan genap gandaan 16 supaya serasi dengan semua encoder perkakasan
         videoWidth = ((w / 16) * 16).coerceAtLeast(320)
         videoHeight = ((h / 16) * 16).coerceAtLeast(320)
+        effectiveFps = settings.frameRate.fps
+    }
+
+    private fun alignDown(value: Int, alignment: Int, minVal: Int): Int {
+        val step = alignment.coerceAtLeast(2)
+        val aligned = (value / step) * step
+        return aligned.coerceAtLeast(((minVal + step - 1) / step) * step)
+    }
+
+    private fun fitDimensionsToCodecCapabilities(codec: MediaCodec) {
+        val caps = runCatching {
+            codec.codecInfo.getCapabilitiesForType(VIDEO_MIME).videoCapabilities
+        }.getOrNull() ?: return
+
+        val codecName = codec.codecInfo.name
+        val supportedW = caps.supportedWidths
+        val supportedH = caps.supportedHeights
+        val wAlign = max(caps.widthAlignment, 2)
+        val hAlign = max(caps.heightAlignment, 2)
+
+        val origW = videoWidth
+        val origH = videoHeight
+        val origFps = effectiveFps
+
+        var candidateW = alignDown(videoWidth.coerceIn(supportedW.lower, supportedW.upper), wAlign, supportedW.lower)
+        var candidateH = alignDown(videoHeight.coerceIn(supportedH.lower, supportedH.upper), hAlign, supportedH.lower)
+
+        // Jika satu sisi terpaksa dikecilkan oleh had encoder, skalakan sisi lain supaya nisbah skrin kekal
+        if (candidateW < origW || candidateH < origH) {
+            val scale = min(
+                candidateW.toDouble() / origW.toDouble(),
+                candidateH.toDouble() / origH.toDouble()
+            )
+            candidateW = alignDown((origW * scale).roundToInt().coerceIn(supportedW.lower, supportedW.upper), wAlign, supportedW.lower)
+            candidateH = alignDown((origH * scale).roundToInt().coerceIn(supportedH.lower, supportedH.upper), hAlign, supportedH.lower)
+        }
+
+        // Semak isSizeSupported (penting untuk cip seperti Snapdragon 680/tall 20:9 yang tolak >1920px atau luas piksel berlebihan)
+        var scaleStep = 0.92
+        var tries = 0
+        while (!caps.isSizeSupported(candidateW, candidateH) && tries < 10) {
+            candidateW = alignDown((candidateW * scaleStep).roundToInt().coerceIn(supportedW.lower, supportedW.upper), wAlign, supportedW.lower)
+            candidateH = alignDown((candidateH * scaleStep).roundToInt().coerceIn(supportedH.lower, supportedH.upper), hAlign, supportedH.lower)
+            tries++
+        }
+
+        // Sandaran keras jika masih tidak disokong
+        if (!caps.isSizeSupported(candidateW, candidateH)) {
+            val isLandscape = origW > origH
+            val fallbacks = if (isLandscape) {
+                listOf(1280 to 720, 960 to 544, 854 to 480, 640 to 368)
+            } else {
+                listOf(720 to 1280, 544 to 960, 480 to 854, 368 to 640)
+            }
+            for ((fw, fh) in fallbacks) {
+                val aw = alignDown(fw.coerceIn(supportedW.lower, supportedW.upper), wAlign, supportedW.lower)
+                val ah = alignDown(fh.coerceIn(supportedH.lower, supportedH.upper), hAlign, supportedH.lower)
+                if (caps.isSizeSupported(aw, ah)) {
+                    candidateW = aw
+                    candidateH = ah
+                    break
+                }
+            }
+        }
+
+        // Semak sokongan FPS pada dimensi tersebut
+        if (effectiveFps > 30 && !caps.areSizeAndRateSupported(candidateW, candidateH, effectiveFps.toDouble())) {
+            if (caps.areSizeAndRateSupported(candidateW, candidateH, 30.0)) {
+                effectiveFps = 30
+            }
+        }
+
+        videoWidth = candidateW
+        videoHeight = candidateH
+
+        if (videoWidth != origW || videoHeight != origH || effectiveFps != origFps) {
+            ErrorLogger.logInfo(
+                TAG,
+                "Auto-fit encoder [$codecName] (${supportedW.lower}..${supportedW.upper} x ${supportedH.lower}..${supportedH.upper}): " +
+                    "${origW}x${origH}@${origFps} -> ${videoWidth}x${videoHeight}@${effectiveFps}",
+                context
+            )
+        } else {
+            ErrorLogger.logInfo(
+                TAG,
+                "Encoder [$codecName] accepted ${videoWidth}x${videoHeight}@${effectiveFps}",
+                context
+            )
+        }
     }
 
     private fun resolveVideoBitrate(): Int {
@@ -278,7 +398,7 @@ class ScreenRecorderEngine(
             return settings.bitrate.bps
         }
         val shortEdge = min(videoWidth, videoHeight)
-        val isHighFps = settings.frameRate.fps >= 60
+        val isHighFps = effectiveFps >= 60
         return when {
             shortEdge <= 720 -> if (isHighFps) 7_000_000 else 4_500_000
             shortEdge <= 1080 -> if (isHighFps) 12_000_000 else 8_000_000
@@ -288,8 +408,10 @@ class ScreenRecorderEngine(
 
     private fun prepareMuxer() {
         mediaMuxer = if (output.mediaStoreUri != null) {
-            val pfd = context.contentResolver.openFileDescriptor(output.mediaStoreUri, "rw")
-                ?: throw IllegalStateException("Gagal membuka destinasi MediaStore.")
+            val pfd = runCatching {
+                context.contentResolver.openFileDescriptor(output.mediaStoreUri, "rw")
+            }.getOrNull() ?: context.contentResolver.openFileDescriptor(output.mediaStoreUri, "w")
+                ?: throw IllegalStateException("Gagal membuka destinasi MediaStore (${output.mediaStoreUri}).")
             outputPfd = pfd
             MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         } else {
@@ -299,19 +421,44 @@ class ScreenRecorderEngine(
         }
     }
 
-    private fun prepareVideoEncoder() {
-        val format = MediaFormat.createVideoFormat(VIDEO_MIME, videoWidth, videoHeight).apply {
+    private fun buildVideoFormat(width: Int, height: Int, bitrate: Int, fps: Int): MediaFormat {
+        return MediaFormat.createVideoFormat(VIDEO_MIME, width, height).apply {
             setInteger(
                 MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
             )
-            setInteger(MediaFormat.KEY_BIT_RATE, resolveVideoBitrate())
-            setInteger(MediaFormat.KEY_FRAME_RATE, settings.frameRate.fps)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, IFRAME_INTERVAL_SEC)
         }
+    }
 
+    private fun prepareVideoEncoder() {
         val codec = MediaCodec.createEncoderByType(VIDEO_MIME)
-        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        fitDimensionsToCodecCapabilities(codec)
+
+        val primaryFormat = buildVideoFormat(videoWidth, videoHeight, resolveVideoBitrate(), effectiveFps)
+        try {
+            codec.configure(primaryFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        } catch (firstErr: Throwable) {
+            ErrorLogger.logError(
+                TAG,
+                "Primary encoder configure failed (${videoWidth}x${videoHeight}@${effectiveFps}), retrying safe 720p...",
+                firstErr,
+                context
+            )
+            val isLandscape = videoWidth > videoHeight
+            val fallbackW = if (isLandscape) 1280 else 720
+            val fallbackH = if (isLandscape) 720 else 1280
+            videoWidth = fallbackW
+            videoHeight = fallbackH
+            effectiveFps = 30
+            codec.reset()
+            val fallbackFormat = buildVideoFormat(fallbackW, fallbackH, 4_500_000, 30)
+            codec.configure(fallbackFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            ErrorLogger.logInfo(TAG, "Fallback 720p configure succeeded (${fallbackW}x${fallbackH}@30).", context)
+        }
+
         inputSurface = codec.createInputSurface()
         videoEncoder = codec
     }
@@ -331,7 +478,7 @@ class ScreenRecorderEngine(
         ) == PackageManager.PERMISSION_GRANTED
 
         if (!hasMicPerm) {
-            Log.w(TAG, "Izin RECORD_AUDIO tiada — rakaman diteruskan tanpa audio.")
+            ErrorLogger.logInfo(TAG, "Izin RECORD_AUDIO tiada — rakaman diteruskan tanpa audio.", context)
             audioEnabled = false
             actualAudioMode = AudioSourceMode.NONE
             return
@@ -374,6 +521,7 @@ class ScreenRecorderEngine(
                 if (rec.state == AudioRecord.STATE_INITIALIZED) {
                     micRecord = rec
                 } else {
+                    ErrorLogger.logInfo(TAG, "Mic AudioRecord failed to initialize (state=${rec.state}).", context)
                     rec.release()
                 }
             }
@@ -408,6 +556,7 @@ class ScreenRecorderEngine(
                 if (rec.state == AudioRecord.STATE_INITIALIZED) {
                     internalRecord = rec
                 } else {
+                    ErrorLogger.logInfo(TAG, "Internal AudioRecord failed to initialize (state=${rec.state}).", context)
                     rec.release()
                 }
             }
@@ -446,7 +595,7 @@ class ScreenRecorderEngine(
             audioEnabled = true
             actualAudioMode = finalMode
         } catch (t: Throwable) {
-            Log.e(TAG, "Gagal sediakan saluran audio, teruskan video sahaja.", t)
+            ErrorLogger.logError(TAG, "Audio pipeline failed, continuing video-only", t, context)
             runCatching { micRecord?.release() }
             runCatching { internalRecord?.release() }
             runCatching { audioEncoder?.release() }
@@ -489,14 +638,16 @@ class ScreenRecorderEngine(
             val outputIndex = try {
                 codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)
             } catch (t: Throwable) {
-                Log.w(TAG, "Video dequeue ended: ${t.message}")
+                if (!stopRequested.get()) {
+                    ErrorLogger.logError(TAG, "Video drain dequeue failed", t, context)
+                }
                 break
             }
 
             when {
                 outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                     if (!isRunning.get() && stopRequested.get()) {
-                        // Terus tunggu EOS atau keluar selepas isyarat tamat
+                        // Tunggu isyarat EOS daripada surface
                     }
                 }
 
@@ -649,7 +800,9 @@ class ScreenRecorderEngine(
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "Audio capture loop ended: ${t.message}")
+            if (!stopRequested.get()) {
+                ErrorLogger.logError(TAG, "Audio capture loop interrupted", t, context)
+            }
         } finally {
             runCatching {
                 val inputIndex = codec.dequeueInputBuffer(TIMEOUT_US)
@@ -676,14 +829,16 @@ class ScreenRecorderEngine(
             val outputIndex = try {
                 codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)
             } catch (t: Throwable) {
-                Log.w(TAG, "Audio drain ended: ${t.message}")
+                if (!stopRequested.get()) {
+                    ErrorLogger.logError(TAG, "Audio drain dequeue failed", t, context)
+                }
                 break
             }
 
             when {
                 outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                     if (!isRunning.get() && stopRequested.get()) {
-                        // Tunggu EOS dari audio capture thread
+                        // Tunggu EOS daripada thread tangkapan audio
                     }
                 }
 

@@ -12,6 +12,7 @@ import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppPreferences
 import com.muzrc.screencopy.data.AudioSourceMode
 import com.muzrc.screencopy.data.CountdownOption
+import com.muzrc.screencopy.data.ErrorLogger
 import com.muzrc.screencopy.data.FrameRate
 import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.RecordingItem
@@ -57,6 +58,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val recordingState: StateFlow<RecordingUiState> = RecordingStateHolder.state
     val isFloatingActive: StateFlow<Boolean> = RecordingStateHolder.isFloatingActive
     val updateState: StateFlow<UpdateUiState> = UpdateStateHolder.state
+    val errorLogText: StateFlow<String> = ErrorLogger.logsText
+    val errorLogCount: StateFlow<Int> = ErrorLogger.entryCount
 
     private val _recordings = MutableStateFlow<List<RecordingItem>>(emptyList())
     val recordings: StateFlow<List<RecordingItem>> = _recordings.asStateFlow()
@@ -68,6 +71,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val permissions: StateFlow<PermissionStatus> = _permissions.asStateFlow()
 
     init {
+        ErrorLogger.init(appContext)
         refreshPermissions()
         refreshRecordings()
         syncDownloadedApk()
@@ -186,6 +190,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 FloatingControlService.stopOverlay(appContext)
             }
         }
+    }
+
+    fun setHideFloatingWhileRecording(enabled: Boolean) {
+        viewModelScope.launch { preferences.setHideFloatingWhileRecording(enabled) }
+    }
+
+    fun setInvisibleDoubleTapStop(enabled: Boolean) {
+        viewModelScope.launch { preferences.setInvisibleDoubleTapStop(enabled) }
+    }
+
+    fun setStopOnScreenOff(enabled: Boolean) {
+        viewModelScope.launch { preferences.setStopOnScreenOff(enabled) }
+    }
+
+    fun getFullErrorReport(): String = ErrorLogger.getFullReport(appContext)
+
+    fun clearErrorLog() {
+        ErrorLogger.clear(appContext)
     }
 
     fun clearRecordingMessages() {

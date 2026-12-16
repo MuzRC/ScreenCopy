@@ -29,6 +29,9 @@ class AppPreferences(private val context: Context) {
         val COUNTDOWN = stringPreferencesKey("countdown")
         val AUTO_MINIMIZE = booleanPreferencesKey("auto_minimize")
         val FLOATING_BUTTON = booleanPreferencesKey("floating_button_enabled")
+        val HIDE_FLOATING_WHILE_RECORDING = booleanPreferencesKey("hide_floating_while_recording")
+        val INVISIBLE_DOUBLE_TAP_STOP = booleanPreferencesKey("invisible_double_tap_stop")
+        val STOP_ON_SCREEN_OFF = booleanPreferencesKey("stop_on_screen_off")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
     }
 
@@ -63,6 +66,9 @@ class AppPreferences(private val context: Context) {
             countdown = CountdownOption.fromName(prefs[Keys.COUNTDOWN]),
             autoMinimize = prefs[Keys.AUTO_MINIMIZE] ?: true,
             floatingButtonEnabled = prefs[Keys.FLOATING_BUTTON] ?: true,
+            hideFloatingWhileRecording = prefs[Keys.HIDE_FLOATING_WHILE_RECORDING] ?: false,
+            invisibleDoubleTapStop = prefs[Keys.INVISIBLE_DOUBLE_TAP_STOP] ?: true,
+            stopOnScreenOff = prefs[Keys.STOP_ON_SCREEN_OFF] ?: false,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L
         )
     }
@@ -103,6 +109,18 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setFloatingButtonEnabled(enabled: Boolean) {
         context.recorderDataStore.edit { it[Keys.FLOATING_BUTTON] = enabled }
+    }
+
+    suspend fun setHideFloatingWhileRecording(enabled: Boolean) {
+        context.recorderDataStore.edit { it[Keys.HIDE_FLOATING_WHILE_RECORDING] = enabled }
+    }
+
+    suspend fun setInvisibleDoubleTapStop(enabled: Boolean) {
+        context.recorderDataStore.edit { it[Keys.INVISIBLE_DOUBLE_TAP_STOP] = enabled }
+    }
+
+    suspend fun setStopOnScreenOff(enabled: Boolean) {
+        context.recorderDataStore.edit { it[Keys.STOP_ON_SCREEN_OFF] = enabled }
     }
 
     suspend fun setLastUpdateCheckMs(timestampMs: Long) {

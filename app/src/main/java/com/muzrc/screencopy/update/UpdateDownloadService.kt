@@ -19,6 +19,7 @@ import com.muzrc.screencopy.R
 import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppPreferences
 import com.muzrc.screencopy.data.AppStrings
+import com.muzrc.screencopy.data.ErrorLogger
 import com.muzrc.screencopy.data.StringsProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -101,6 +102,7 @@ class UpdateDownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        ErrorLogger.init(applicationContext)
         preferences = AppPreferences(applicationContext)
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureNotificationChannels(strings())
@@ -130,6 +132,7 @@ class UpdateDownloadService : Service() {
         val updatedAt = intent.getStringExtra(EXTRA_UPDATED_AT).orEmpty()
 
         if (apkUrl.isBlank()) {
+            ErrorLogger.logError(TAG, "Empty APK download URL", null, applicationContext)
             UpdateStateHolder.setError(strings().updInvalidUrl)
             stopSelf()
             return
@@ -185,7 +188,7 @@ class UpdateDownloadService : Service() {
                     UpdateStateHolder.setCancelled(strings().updCancelledStatus)
                 }
             } catch (t: Throwable) {
-                Log.e(TAG, "Muat turun APK gagal", t)
+                ErrorLogger.logError(TAG, "APK update download failed", t, applicationContext)
                 ApkInstaller.getPartFile(applicationContext).delete()
                 val s = strings()
                 if (cancelledByUser) {

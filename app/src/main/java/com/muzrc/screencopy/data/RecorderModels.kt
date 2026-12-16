@@ -121,6 +121,9 @@ data class RecorderSettings(
     val countdown: CountdownOption = CountdownOption.SEC_3,
     val autoMinimize: Boolean = true,
     val floatingButtonEnabled: Boolean = true,
+    val hideFloatingWhileRecording: Boolean = false,
+    val invisibleDoubleTapStop: Boolean = true,
+    val stopOnScreenOff: Boolean = false,
     val lastUpdateCheckMs: Long = 0L
 )
 

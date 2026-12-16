@@ -33,6 +33,7 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 │           │               ├── data
 │           │               │   ├── AppPreferences.kt
 │           │               │   ├── AppStrings.kt
+│           │               │   ├── ErrorLogger.kt
 │           │               │   ├── RecorderModels.kt
 │           │               │   └── RecordingRepository.kt
 │           │               ├── service
@@ -71,7 +72,7 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 ├── gradle.properties
 └── settings.gradle.kts
 
-21 directories, 37 files
+21 directories, 38 files
 
 --- TAMAT STRUKTUR FAIL ---
 
@@ -92,28 +93,35 @@ SPESIFIKASI & PELAN DIPERSETUJUI
 1. Enjin Rakaman Skrin & Audio:
    - Menggunakan MediaProjection API + Foreground Service (jenis mediaProjection|microphone).
    - Enjin pengekodan seragam menggunakan MediaCodec + MediaMuxer untuk menyokong penukaran sumber audio secara fleksibel.
+   - Auto-fit resolusi & FPS menggunakan MediaCodecInfo.VideoCapabilities supaya skrin panjang (cth. 20:9 / 1080x2412) diselaraskan automatik mengikut had perkakasan encoder (termasuk sandaran selamat 720p jika konfigurasi pertama ditolak).
    - Simpanan terus ke Galeri melalui MediaStore API (Movies/ScreenCopy) tanpa izin storan lama untuk Android 10+.
    - Sokongan Pause/Resume dengan pelarasan timestamp PTS serta urutan startForeground yang patuh Android 14/15.
+   - Sokongan pilihan Henti Bila Skrin Padam (ACTION_SCREEN_OFF BroadcastReceiver) untuk simpan & hentikan rakaman secara automatik apabila skrin dimatikan.
 
 2. Butang Terapung (Floating Control Overlay):
    - Kekal terapung di atas skrin (boleh heret & melekat tepi, separa lutsinar) supaya senang tekan START/PAUSE/STOP dari mana-mana app.
    - Dijalankan melalui FloatingControlService (Foreground Service jenis specialUse) dengan izin SYSTEM_ALERT_WINDOW.
    - Disokong oleh ProjectionRequestActivity lutsinar supaya tekan START terus minta izin MediaProjection tanpa membuka UI utama.
-   - Boleh dihidupkan/dimatikan (On/Off, lalai On) di skrin Settings atau secara pantas di bar status Skrin Utama.
+   - Suis Auto-Sembunyi Masa Rakam (hideFloatingWhileRecording): butang ghaib 100% semasa merakam supaya video bersih, dan muncul semula secara automatik selepas berhenti.
+   - Suis Zon Double-Tap Halimunan (invisibleDoubleTapStop): apabila auto-sembunyi aktif, ketik 2 kali laju pada kedudukan terakhir butang di tepi skrin akan terus hentikan rakaman tanpa menampakkan ikon dalam video; jika dimatikan, overlay ditutup sepenuhnya (100% tembus sentuhan).
    - Teks butang dan notifikasi terapung dikemaskini serta-merta mengikut pilihan bahasa aktif (BM / English).
 
-3. Tetapan Rakaman & Dwibahasa (Disimpan melalui DataStore):
-   - Suis Dwibahasa (BM ↔ English) di bahagian atas skrin Settings yang menukar bahasa seluruh aplikasi, butang terapung, notifikasi, dan mesej kemaskini secara serta-merta tanpa tutup app.
+3. Diagnostik & Log Ralat Dalam App:
+   - ErrorLogger menyimpan cap masa, maklumat peranti (Model, Android SDK, ABI, versi app), langkah demi langkah enjin rakaman, ralat MediaCodec/MediaProjection, dan ralat kemaskini ke fail log dalaman app (dihadkan saiz automatik).
+   - Banner ralat di Skrin Utama memaparkan langkah & punca sebenar jika enjin gagal.
+   - Kad Diagnostik & Log Ralat di skrin Tetapan menyediakan butang Lihat Log (dialog skrol fon monospace), Salin ke papan keratan, dan Padam Log.
+
+4. Tetapan Rakaman & Dwibahasa (Disimpan melalui DataStore):
+   - Suis Dwibahasa (BM ↔ English) di bahagian atas skrin Settings yang menukar bahasa seluruh aplikasi, butang terapung, notifikasi, log UI, dan mesej kemaskini secara serta-merta tanpa tutup app.
    - Video: Resolusi (720p, 1080p, Ikut Skrin Asal), FPS (30/60), Bitrate (Auto, 6 Mbps, 12 Mbps), Orientasi (Auto, Potret, Landskap).
    - Audio: Pilihan di Settings & Bottom Sheet — Senyap, Mikrofon, Audio Dalaman (Internal Audio via AudioPlaybackCapture untuk Android 10+), atau Mic + Audio Dalaman.
-   - Kelakuan: Kiraan Detik (Tiada / 3s / 5s), Auto-Minimize apabila rakaman bermula, dan Suis Butang Terapung.
+   - Kelakuan: Kiraan Detik (Tiada / 3s / 5s), Auto-Minimize, Butang Terapung, Sembunyi Butang Masa Rakam, Zon Double-Tap Halimunan, dan Henti Bila Skrin Padam.
 
-4. Antaramuka (2 Skrin Sahaja — Tema Gelap Material 3 Lalai):
+5. Antaramuka (2 Skrin Sahaja — Tema Gelap Material 3 Lalai):
    - Skrin Utama: TopAppBar (Nama App & ikon Settings), Bar Status Tetapan (chips Resolusi/FPS, Mod Audio tukar pantas via bottom sheet, Countdown, status Butang Terapung), Zon Tengah (Senarai rakaman dengan lakaran video, Main/Kongsi/Padam & kad pemasa aktif semasa merakam), Zon Bawah (Butang Mula Rakam -> bertukar ke Jeda/Sambung & Berhenti).
-   - Skrin Settings: Kad Suis Dwibahasa (BM / EN), Kad Tetapan Video, Tetapan Audio & Kelakuan (termasuk suis Butang Terapung), Storan & Semakan Izin Pantas (Notifikasi, Mikrofon, Papar Atas App Lain, Pasang APK), dan Kad Kemaskini Manual 5-Keadaan.
-   - Notifikasi: Kawalan Jeda/Sambung & Berhenti semasa rakaman, notifikasi ringan butang terapung aktif, serta bar kemajuan % semasa muat turun kemaskini.
+   - Skrin Settings: Kad Suis Dwibahasa (BM / EN), Kad Tetapan Video, Tetapan Audio & Kelakuan, Storan & Semakan Izin Pantas, Kad Diagnostik & Log Ralat, dan Kad Kemaskini Manual 5-Keadaan.
 
-5. Sistem Kemaskini Manual Dalam App:
+6. Sistem Kemaskini Manual Dalam App:
    - Semakan versi manual merujuk fail version.json di repositori GitHub MuzRC/ScreenCopy (dengan sandaran automatik GitHub Releases API).
    - Muat turun fail APK secara berterusan walaupun skrin padam menggunakan Foreground Service (jenis dataSync) + PARTIAL_WAKE_LOCK + OkHttp dengan live progress StateFlow.
    - Simpanan APK dalam folder dalaman app (getExternalFilesDir/Download) & semakan integriti saiz + PackageManager sebelum pemasangan.
@@ -130,10 +138,11 @@ REKOD STATUS KERJA
 - [Fasa 3] Menjana sistem kemaskini manual dalam app (UpdateModels.kt, UpdateStateHolder.kt, UpdateChecker.kt, UpdateDownloadService.kt, dan ApkInstaller.kt).
 - [Fasa 4] Menjana antaramuka penuh Jetpack Compose & penyambungan utama (Theme.kt, MainViewModel.kt, HomeScreen.kt, SettingsScreen.kt, dan MainActivity.kt) lengkap untuk kompilasi penuh APK.
 - [Pembaikan Kompilasi #1] Membetulkan ralat tanda petik berganda tidak di-escape pada baris 312 dalam HomeScreen.kt (dialog pengesahan padam rakaman).
-- [Suis Dwibahasa BM/EN] Menambah kamus dwibahasa penuh (AppStrings.kt), simpanan pilihan bahasa dalam DataStore (RecorderModels.kt & AppPreferences.kt), suis togol BM ↔ EN di bahagian atas skrin Tetapan (SettingsScreen.kt), serta sokongan tukar bahasa serta-merta merentas HomeScreen.kt, MainActivity.kt, MainViewModel.kt, FloatingControlService.kt, ScreenRecordService.kt, UpdateChecker.kt, UpdateDownloadService.kt, UpdateStateHolder.kt, dan ApkInstaller.kt.
+- [Suis Dwibahasa BM/EN] Menambah kamus dwibahasa penuh (AppStrings.kt), simpanan bahasa DataStore, suis togol BM ↔ EN di skrin Tetapan, dan terjemahan serta-merta seluruh aplikasi.
+- [Log Ralat + Auto-Fit Encoder + Kawalan Sembunyi & Padam Skrin] Menambah ErrorLogger.kt & kad Diagnostik Log Ralat (Lihat/Salin/Padam) di Tetapan, membaiki had dimensi encoder H.264 secara automatik melalui MediaCodecInfo.VideoCapabilities + sandaran 720p dalam ScreenRecorderEngine.kt, menambah suis Sembunyi Butang Masa Rakam, Zon Double-Tap Halimunan (FloatingControlService.kt), dan Henti Bila Skrin Padam (ScreenRecordService.kt) lengkap dengan terjemahan dwibahasa BM/EN.
 
 [SEDANG DILAKSANAKAN]
-- [Suis Dwibahasa BM/EN] Pengekstrakan fail ZIP kemaskini dwibahasa, git push ke GitHub MuzRC/ScreenCopy, kompilasi APK rilis di GitHub Actions, serta ujian tukar bahasa BM/EN secara langsung oleh pengguna.
+- [Log Ralat + Auto-Fit Encoder + Kawalan Sembunyi & Padam Skrin] Pengekstrakan fail ZIP kemaskini, git push ke GitHub MuzRC/ScreenCopy, kompilasi APK rilis melalui GitHub Actions, serta ujian rakaman 1080p/720p, mod sembunyi butang + double-tap, henti bila skrin padam, dan semakan log ralat oleh pengguna.
 
 [DALAM PERANCANGAN]
-- [Pasca-Ujian V1] Penalaan halus atau penambahan ciri baharu mengikut maklum balas ujian sebenar pengguna.
+- [Pasca-Ujian V2] Semakan log diagnostik sekiranya masih terdapat isu khusus perkakasan serta penalaan halus seterusnya.
