@@ -309,7 +309,7 @@ fun HomeScreen(
             textContentColor = TextSecondary,
             title = { Text("Padam Rakaman?") },
             text = {
-                Text("Fail "${target.displayName}" akan dipadam secara kekal daripada storan peranti.")
+                Text("Fail \"${target.displayName}\" akan dipadam secara kekal daripada storan peranti.")
             },
             confirmButton = {
                 TextButton(

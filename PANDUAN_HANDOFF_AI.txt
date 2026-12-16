@@ -126,9 +126,10 @@ REKOD STATUS KERJA
 - [Fasa 2] Menjana enjin rakaman skrin & audio serta butang terapung (RecordingStateHolder.kt, ScreenRecorderEngine.kt, ScreenRecordService.kt, ProjectionRequestActivity.kt, dan FloatingControlService.kt).
 - [Fasa 3] Menjana sistem kemaskini manual dalam app (UpdateModels.kt, UpdateStateHolder.kt, UpdateChecker.kt, UpdateDownloadService.kt, dan ApkInstaller.kt).
 - [Fasa 4] Menjana antaramuka penuh Jetpack Compose & penyambungan utama (Theme.kt, MainViewModel.kt, HomeScreen.kt, SettingsScreen.kt, dan MainActivity.kt) lengkap untuk kompilasi penuh APK.
+- [Pembaikan Kompilasi #1] Membetulkan ralat tanda petik berganda tidak di-escape pada baris 312 dalam HomeScreen.kt (dialog pengesahan padam rakaman).
 
 [SEDANG DILAKSANAKAN]
-- [Fasa 4 & Kompilasi] Pengekstrakan fail ZIP Fasa 4, git push ke GitHub MuzRC/ScreenCopy, kompilasi APK rilis melalui GitHub Actions, serta ujian pemasangan dan rakaman pada peranti Android oleh pengguna.
+- [Pembaikan Kompilasi #1] Pengekstrakan fail ZIP pembaikan HomeScreen.kt, git push ke GitHub MuzRC/ScreenCopy, kompilasi semula APK rilis di GitHub Actions, serta ujian pemasangan dan rakaman pada peranti Android oleh pengguna.
 
 [DALAM PERANCANGAN]
 - [Pasca-Ujian V1] Penalaan halus atau pembaikan pepijat berdasarkan maklum balas ujian sebenar (kualiti audio dalaman, posisi butang terapung, atau aliran kemaskini APK).
