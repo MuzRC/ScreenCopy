@@ -20,7 +20,7 @@ object UpdateStateHolder {
         }
     }
 
-    fun setUpToDate(message: String = "Aplikasi sudah berada pada versi terkini.") {
+    fun setUpToDate(message: String) {
         _state.update {
             UpdateUiState(
                 stage = UpdateStage.IDLE,
@@ -68,7 +68,8 @@ object UpdateStateHolder {
         versionName: String,
         versionCode: Int,
         totalBytes: Long,
-        info: UpdateInfo? = null
+        info: UpdateInfo? = null,
+        statusMessage: String? = null
     ) {
         _state.update { current ->
             current.copy(
@@ -81,13 +82,13 @@ object UpdateStateHolder {
                 downloadedApkPath = apkPath,
                 downloadedVersionName = versionName,
                 downloadedVersionCode = versionCode,
-                statusMessage = "Fail APK v$versionName sedia dipasang.",
+                statusMessage = statusMessage,
                 errorMessage = null
             )
         }
     }
 
-    fun setCancelled() {
+    fun setCancelled(message: String) {
         _state.update { current ->
             val info = current.updateInfo
             if (info != null) {
@@ -95,12 +96,12 @@ object UpdateStateHolder {
                     stage = UpdateStage.AVAILABLE,
                     updateInfo = info,
                     totalBytes = info.sizeBytes.coerceAtLeast(0L),
-                    statusMessage = "Muat turun dibatalkan."
+                    statusMessage = message
                 )
             } else {
                 UpdateUiState(
                     stage = UpdateStage.IDLE,
-                    statusMessage = "Muat turun dibatalkan."
+                    statusMessage = message
                 )
             }
         }

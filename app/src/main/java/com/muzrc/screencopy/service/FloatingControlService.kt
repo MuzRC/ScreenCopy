@@ -26,13 +26,18 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.muzrc.screencopy.R
+import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppPreferences
+import com.muzrc.screencopy.data.AppStrings
 import com.muzrc.screencopy.data.RecordingStatus
 import com.muzrc.screencopy.data.RecordingUiState
+import com.muzrc.screencopy.data.StringsProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -63,6 +68,7 @@ class FloatingControlService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private lateinit var preferences: AppPreferences
     private lateinit var windowManager: WindowManager
     private lateinit var notificationManager: NotificationManager
     private lateinit var layoutParams: WindowManager.LayoutParams
@@ -76,12 +82,16 @@ class FloatingControlService : Service() {
 
     private var isExpanded = false
     private var latestState = RecordingUiState()
+    private var currentLanguage: AppLanguage = AppLanguage.BM
+
+    private fun strings(): AppStrings = StringsProvider.of(currentLanguage)
 
     override fun onCreate() {
         super.onCreate()
+        preferences = AppPreferences(applicationContext)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureChannel()
+        ensureChannel(strings())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -105,6 +115,7 @@ class FloatingControlService : Service() {
                 if (rootContainer == null) {
                     createOverlayView()
                     observeRecordingState()
+                    observeLanguageChanges()
                 }
                 RecordingStateHolder.setFloatingActive(true)
             }
@@ -126,6 +137,7 @@ class FloatingControlService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val s = strings()
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         val openPending = if (launchIntent != null) {
             PendingIntent.getActivity(
@@ -148,13 +160,13 @@ class FloatingControlService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_FLOATING)
             .setSmallIcon(R.drawable.ic_notif_record)
-            .setContentTitle("Butang Terapung ScreenCopy Aktif")
-            .setContentText("Ketik butang di skrin untuk mula atau henti rakaman.")
+            .setContentTitle(s.floatingNotifTitle)
+            .setContentText(s.floatingNotifText)
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .apply { if (openPending != null) setContentIntent(openPending) }
-            .addAction(0, "Tutup Butang", hidePending)
+            .addAction(0, s.floatingNotifHideAction, hidePending)
             .build()
     }
 
@@ -217,7 +229,7 @@ class FloatingControlService : Service() {
         }
 
         val actionPrimary = TextView(this).apply {
-            text = "Mula"
+            text = strings().floatingStart
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
@@ -227,7 +239,7 @@ class FloatingControlService : Service() {
         }
 
         val actionSecondary = TextView(this).apply {
-            text = "✕"
+            text = strings().floatingClose
             setTextColor(Color.parseColor("#E2E8F0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
@@ -356,7 +368,7 @@ class FloatingControlService : Service() {
         when (latestState.status) {
             RecordingStatus.IDLE -> {
                 serviceScope.launch {
-                    AppPreferences(applicationContext).setFloatingButtonEnabled(false)
+                    preferences.setFloatingButtonEnabled(false)
                 }
                 removeOverlayView()
                 RecordingStateHolder.setFloatingActive(false)
@@ -389,6 +401,20 @@ class FloatingControlService : Service() {
         }
     }
 
+    private fun observeLanguageChanges() {
+        serviceScope.launch {
+            preferences.settingsFlow
+                .map { it.language }
+                .distinctUntilChanged()
+                .collect { lang ->
+                    currentLanguage = lang
+                    ensureChannel(strings())
+                    renderState(latestState)
+                    notificationManager.notify(NOTIF_FLOATING_ID, buildNotification())
+                }
+        }
+    }
+
     private fun renderState(state: RecordingUiState) {
         val container = rootContainer ?: return
         val dot = primaryDotView ?: return
@@ -396,6 +422,7 @@ class FloatingControlService : Service() {
         val controls = expandedBar ?: return
         val primary = btnStartOrStop ?: return
         val secondary = btnPauseOrClose ?: return
+        val s = strings()
 
         when (state.status) {
             RecordingStatus.IDLE -> {
@@ -403,9 +430,9 @@ class FloatingControlService : Service() {
                 dot.text = "●"
                 dot.setTextColor(Color.parseColor("#EF4444"))
                 timer.text = "REC"
-                primary.text = "Mula"
+                primary.text = s.floatingStart
                 primary.background = pillDrawable(Color.parseColor("#DC2626"), Color.TRANSPARENT)
-                secondary.text = "Tutup"
+                secondary.text = s.floatingClose
                 secondary.visibility = View.VISIBLE
                 controls.visibility = if (isExpanded) View.VISIBLE else View.GONE
             }
@@ -423,9 +450,9 @@ class FloatingControlService : Service() {
                 dot.text = "●"
                 dot.setTextColor(Color.parseColor("#EF4444"))
                 timer.text = formatShortTime(state.elapsedMs)
-                primary.text = "Stop"
+                primary.text = s.floatingStop
                 primary.background = pillDrawable(Color.parseColor("#DC2626"), Color.TRANSPARENT)
-                secondary.text = "Jeda"
+                secondary.text = s.floatingPause
                 secondary.visibility = View.VISIBLE
                 controls.visibility = if (isExpanded) View.VISIBLE else View.GONE
             }
@@ -435,9 +462,9 @@ class FloatingControlService : Service() {
                 dot.text = "❚❚"
                 dot.setTextColor(Color.parseColor("#F59E0B"))
                 timer.text = formatShortTime(state.elapsedMs)
-                primary.text = "Stop"
+                primary.text = s.floatingStop
                 primary.background = pillDrawable(Color.parseColor("#DC2626"), Color.TRANSPARENT)
-                secondary.text = "Sambung"
+                secondary.text = s.floatingResume
                 secondary.visibility = View.VISIBLE
                 controls.visibility = if (isExpanded) View.VISIBLE else View.GONE
             }
@@ -446,7 +473,7 @@ class FloatingControlService : Service() {
                 container.alpha = 0.85f
                 dot.text = "…"
                 dot.setTextColor(Color.parseColor("#38BDF8"))
-                timer.text = "Simpan"
+                timer.text = s.floatingSaving
                 controls.visibility = View.GONE
             }
         }
@@ -474,14 +501,14 @@ class FloatingControlService : Service() {
         stopSelf()
     }
 
-    private fun ensureChannel() {
+    private fun ensureChannel(s: AppStrings) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_FLOATING,
-                "Butang Terapung",
+                s.floatingChannelName,
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Mengekalkan butang terapung ScreenCopy di atas skrin."
+                description = s.floatingChannelDesc
                 setShowBadge(false)
             }
             notificationManager.createNotificationChannel(channel)

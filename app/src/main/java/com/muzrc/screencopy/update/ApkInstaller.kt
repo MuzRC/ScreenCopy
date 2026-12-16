@@ -10,6 +10,8 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import com.muzrc.screencopy.data.AppLanguage
+import com.muzrc.screencopy.data.StringsProvider
 import java.io.File
 
 object ApkInstaller {
@@ -83,7 +85,7 @@ object ApkInstaller {
         }
 
         val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
-        val versionName = pkgInfo.versionName ?: "baru"
+        val versionName = pkgInfo.versionName ?: "new"
 
         return VerifiedApkInfo(
             packageName = pkgName,
@@ -93,16 +95,21 @@ object ApkInstaller {
         )
     }
 
-    fun launchInstaller(context: Context, apkFile: File): Result<Unit> {
+    fun launchInstaller(
+        context: Context,
+        apkFile: File,
+        language: AppLanguage = AppLanguage.BM
+    ): Result<Unit> {
+        val s = StringsProvider.of(language)
         val verified = verifyApk(context, apkFile)
-            ?: return Result.failure(IllegalStateException("Fail APK rosak atau tidak sah untuk aplikasi ini."))
+            ?: return Result.failure(IllegalStateException(s.updApkCorrupt))
 
         if (verified.sizeBytes <= 0L) {
-            return Result.failure(IllegalStateException("Saiz fail APK tidak sah."))
+            return Result.failure(IllegalStateException(s.updApkSizeInvalid))
         }
 
         if (!canRequestPackageInstalls(context)) {
-            return Result.failure(SecurityException("Izin pemasangan aplikasi tidak diketahui belum dibenarkan."))
+            return Result.failure(SecurityException(s.updInstallPermMissing))
         }
 
         return runCatching {

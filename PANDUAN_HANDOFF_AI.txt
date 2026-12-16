@@ -32,6 +32,7 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 │           │               ├── MainActivity.kt
 │           │               ├── data
 │           │               │   ├── AppPreferences.kt
+│           │               │   ├── AppStrings.kt
 │           │               │   ├── RecorderModels.kt
 │           │               │   └── RecordingRepository.kt
 │           │               ├── service
@@ -70,7 +71,7 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 ├── gradle.properties
 └── settings.gradle.kts
 
-21 directories, 36 files
+21 directories, 37 files
 
 --- TAMAT STRUKTUR FAIL ---
 
@@ -99,15 +100,17 @@ SPESIFIKASI & PELAN DIPERSETUJUI
    - Dijalankan melalui FloatingControlService (Foreground Service jenis specialUse) dengan izin SYSTEM_ALERT_WINDOW.
    - Disokong oleh ProjectionRequestActivity lutsinar supaya tekan START terus minta izin MediaProjection tanpa membuka UI utama.
    - Boleh dihidupkan/dimatikan (On/Off, lalai On) di skrin Settings atau secara pantas di bar status Skrin Utama.
+   - Teks butang dan notifikasi terapung dikemaskini serta-merta mengikut pilihan bahasa aktif (BM / English).
 
-3. Tetapan Rakaman (Disimpan melalui DataStore):
+3. Tetapan Rakaman & Dwibahasa (Disimpan melalui DataStore):
+   - Suis Dwibahasa (BM ↔ English) di bahagian atas skrin Settings yang menukar bahasa seluruh aplikasi, butang terapung, notifikasi, dan mesej kemaskini secara serta-merta tanpa tutup app.
    - Video: Resolusi (720p, 1080p, Ikut Skrin Asal), FPS (30/60), Bitrate (Auto, 6 Mbps, 12 Mbps), Orientasi (Auto, Potret, Landskap).
    - Audio: Pilihan di Settings & Bottom Sheet — Senyap, Mikrofon, Audio Dalaman (Internal Audio via AudioPlaybackCapture untuk Android 10+), atau Mic + Audio Dalaman.
    - Kelakuan: Kiraan Detik (Tiada / 3s / 5s), Auto-Minimize apabila rakaman bermula, dan Suis Butang Terapung.
 
 4. Antaramuka (2 Skrin Sahaja — Tema Gelap Material 3 Lalai):
    - Skrin Utama: TopAppBar (Nama App & ikon Settings), Bar Status Tetapan (chips Resolusi/FPS, Mod Audio tukar pantas via bottom sheet, Countdown, status Butang Terapung), Zon Tengah (Senarai rakaman dengan lakaran video, Main/Kongsi/Padam & kad pemasa aktif semasa merakam), Zon Bawah (Butang Mula Rakam -> bertukar ke Jeda/Sambung & Berhenti).
-   - Skrin Settings: Kad Tetapan Video, Tetapan Audio & Kelakuan (termasuk suis Butang Terapung), Storan & Semakan Izin Pantas (Notifikasi, Mikrofon, Papar Atas App Lain, Pasang APK), dan Kad Kemaskini Manual 5-Keadaan.
+   - Skrin Settings: Kad Suis Dwibahasa (BM / EN), Kad Tetapan Video, Tetapan Audio & Kelakuan (termasuk suis Butang Terapung), Storan & Semakan Izin Pantas (Notifikasi, Mikrofon, Papar Atas App Lain, Pasang APK), dan Kad Kemaskini Manual 5-Keadaan.
    - Notifikasi: Kawalan Jeda/Sambung & Berhenti semasa rakaman, notifikasi ringan butang terapung aktif, serta bar kemajuan % semasa muat turun kemaskini.
 
 5. Sistem Kemaskini Manual Dalam App:
@@ -127,9 +130,10 @@ REKOD STATUS KERJA
 - [Fasa 3] Menjana sistem kemaskini manual dalam app (UpdateModels.kt, UpdateStateHolder.kt, UpdateChecker.kt, UpdateDownloadService.kt, dan ApkInstaller.kt).
 - [Fasa 4] Menjana antaramuka penuh Jetpack Compose & penyambungan utama (Theme.kt, MainViewModel.kt, HomeScreen.kt, SettingsScreen.kt, dan MainActivity.kt) lengkap untuk kompilasi penuh APK.
 - [Pembaikan Kompilasi #1] Membetulkan ralat tanda petik berganda tidak di-escape pada baris 312 dalam HomeScreen.kt (dialog pengesahan padam rakaman).
+- [Suis Dwibahasa BM/EN] Menambah kamus dwibahasa penuh (AppStrings.kt), simpanan pilihan bahasa dalam DataStore (RecorderModels.kt & AppPreferences.kt), suis togol BM ↔ EN di bahagian atas skrin Tetapan (SettingsScreen.kt), serta sokongan tukar bahasa serta-merta merentas HomeScreen.kt, MainActivity.kt, MainViewModel.kt, FloatingControlService.kt, ScreenRecordService.kt, UpdateChecker.kt, UpdateDownloadService.kt, UpdateStateHolder.kt, dan ApkInstaller.kt.
 
 [SEDANG DILAKSANAKAN]
-- [Pembaikan Kompilasi #1] Pengekstrakan fail ZIP pembaikan HomeScreen.kt, git push ke GitHub MuzRC/ScreenCopy, kompilasi semula APK rilis di GitHub Actions, serta ujian pemasangan dan rakaman pada peranti Android oleh pengguna.
+- [Suis Dwibahasa BM/EN] Pengekstrakan fail ZIP kemaskini dwibahasa, git push ke GitHub MuzRC/ScreenCopy, kompilasi APK rilis di GitHub Actions, serta ujian tukar bahasa BM/EN secara langsung oleh pengguna.
 
 [DALAM PERANCANGAN]
-- [Pasca-Ujian V1] Penalaan halus atau pembaikan pepijat berdasarkan maklum balas ujian sebenar (kualiti audio dalaman, posisi butang terapung, atau aliran kemaskini APK).
+- [Pasca-Ujian V1] Penalaan halus atau penambahan ciri baharu mengikut maklum balas ujian sebenar pengguna.

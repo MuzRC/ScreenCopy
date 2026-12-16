@@ -16,6 +16,10 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.muzrc.screencopy.R
+import com.muzrc.screencopy.data.AppLanguage
+import com.muzrc.screencopy.data.AppPreferences
+import com.muzrc.screencopy.data.AppStrings
+import com.muzrc.screencopy.data.StringsProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,16 +89,21 @@ class UpdateDownloadService : Service() {
             .build()
     }
 
+    private lateinit var preferences: AppPreferences
     private lateinit var notificationManager: NotificationManager
     private var wakeLock: PowerManager.WakeLock? = null
     private var downloadJob: Job? = null
     @Volatile private var activeCall: Call? = null
     @Volatile private var cancelledByUser = false
+    @Volatile private var activeLanguage: AppLanguage = AppLanguage.BM
+
+    private fun strings(): AppStrings = StringsProvider.of(activeLanguage)
 
     override fun onCreate() {
         super.onCreate()
+        preferences = AppPreferences(applicationContext)
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureNotificationChannels()
+        ensureNotificationChannels(strings())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -114,14 +123,14 @@ class UpdateDownloadService : Service() {
         }
 
         val apkUrl = intent.getStringExtra(EXTRA_APK_URL).orEmpty().trim()
-        val versionName = intent.getStringExtra(EXTRA_VERSION_NAME).orEmpty().ifBlank { "baru" }
+        val versionName = intent.getStringExtra(EXTRA_VERSION_NAME).orEmpty().ifBlank { "new" }
         val versionCode = intent.getIntExtra(EXTRA_VERSION_CODE, 0)
         val expectedSize = intent.getLongExtra(EXTRA_EXPECTED_SIZE, -1L)
         val releaseNotes = intent.getStringExtra(EXTRA_RELEASE_NOTES).orEmpty()
         val updatedAt = intent.getStringExtra(EXTRA_UPDATED_AT).orEmpty()
 
         if (apkUrl.isBlank()) {
-            UpdateStateHolder.setError("Pautan muat turun APK tidak sah.")
+            UpdateStateHolder.setError(strings().updInvalidUrl)
             stopSelf()
             return
         }
@@ -158,19 +167,32 @@ class UpdateDownloadService : Service() {
 
         downloadJob = serviceScope.launch {
             try {
+                activeLanguage = preferences.getSnapshot().language
+                ensureNotificationChannels(strings())
+                notificationManager.notify(
+                    NOTIF_PROGRESS_ID,
+                    buildProgressNotification(
+                        versionName = versionName,
+                        percent = 0,
+                        downloadedBytes = 0L,
+                        totalBytes = expectedSize.coerceAtLeast(0L),
+                        indeterminate = expectedSize <= 0L
+                    )
+                )
                 performDownload(info)
             } catch (_: CancellationException) {
                 if (cancelledByUser) {
-                    UpdateStateHolder.setCancelled()
+                    UpdateStateHolder.setCancelled(strings().updCancelledStatus)
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Muat turun APK gagal", t)
                 ApkInstaller.getPartFile(applicationContext).delete()
+                val s = strings()
                 if (cancelledByUser) {
-                    UpdateStateHolder.setCancelled()
+                    UpdateStateHolder.setCancelled(s.updCancelledStatus)
                 } else {
                     UpdateStateHolder.setError(
-                        message = "Muat turun terganggu: ${t.localizedMessage ?: "Sila cuba lagi."}"
+                        message = s.updDownloadFailed(t.localizedMessage ?: s.updTryAgain)
                     )
                 }
             } finally {
@@ -186,12 +208,13 @@ class UpdateDownloadService : Service() {
         activeCall?.cancel()
         downloadJob?.cancel()
         runCatching { ApkInstaller.getPartFile(applicationContext).delete() }
-        UpdateStateHolder.setCancelled()
+        UpdateStateHolder.setCancelled(strings().updCancelledStatus)
         releaseWakeLock()
         stopForegroundAndSelf()
     }
 
     private fun performDownload(info: UpdateInfo) {
+        val s = strings()
         val partFile = ApkInstaller.getPartFile(applicationContext)
         val finalFile = ApkInstaller.getApkFile(applicationContext)
 
@@ -208,10 +231,10 @@ class UpdateDownloadService : Service() {
 
         call.execute().use { response ->
             if (!response.isSuccessful) {
-                throw IllegalStateException("Pelayan memulangkan kod HTTP ${response.code}")
+                throw IllegalStateException(s.updHttpError(response.code))
             }
 
-            val body = response.body ?: throw IllegalStateException("Kandungan muat turun kosong.")
+            val body = response.body ?: throw IllegalStateException(s.updEmptyBody)
             val serverLength = body.contentLength()
             val totalBytes = when {
                 serverLength > 0L -> serverLength
@@ -276,17 +299,17 @@ class UpdateDownloadService : Service() {
 
             if (cancelledByUser || !serviceScope.isActive) {
                 partFile.delete()
-                throw CancellationException("Dibatalkan oleh pengguna")
+                throw CancellationException("Cancelled by user")
             }
 
             if (serverLength > 0L && downloaded != serverLength) {
                 partFile.delete()
-                throw IllegalStateException("Muat turun tidak lengkap ($downloaded / $serverLength bait).")
+                throw IllegalStateException(s.updIncompleteDownload(downloaded, serverLength))
             }
 
             if (downloaded <= 0L) {
                 partFile.delete()
-                throw IllegalStateException("Fail APK yang dimuat turun kosong.")
+                throw IllegalStateException(s.updEmptyApk)
             }
 
             if (!partFile.renameTo(finalFile)) {
@@ -297,18 +320,20 @@ class UpdateDownloadService : Service() {
             val verified = ApkInstaller.verifyApk(applicationContext, finalFile)
             if (verified == null) {
                 finalFile.delete()
-                throw IllegalStateException("Semakan integriti gagal: fail APK rosak atau bukan untuk ScreenCopy.")
+                throw IllegalStateException(s.updIntegrityFailed)
             }
 
+            val finalVer = verified.versionName.ifBlank { info.versionName }
             UpdateStateHolder.setReadyToInstall(
                 apkPath = finalFile.absolutePath,
-                versionName = verified.versionName.ifBlank { info.versionName },
+                versionName = finalVer,
                 versionCode = verified.versionCode.toInt(),
                 totalBytes = verified.sizeBytes,
-                info = info
+                info = info,
+                statusMessage = s.updReadyStatus(finalVer)
             )
 
-            showReadyNotification(verified.versionName.ifBlank { info.versionName })
+            showReadyNotification(finalVer)
         }
     }
 
@@ -331,6 +356,7 @@ class UpdateDownloadService : Service() {
         totalBytes: Long,
         indeterminate: Boolean
     ): Notification {
+        val s = strings()
         val openPending = createOpenSettingsPendingIntent(30)
 
         val cancelIntent = Intent(this, UpdateDownloadService::class.java).apply {
@@ -346,12 +372,12 @@ class UpdateDownloadService : Service() {
         val detail = if (totalBytes > 0L) {
             "${formatMb(downloadedBytes)} / ${formatMb(totalBytes)} ($percent%)"
         } else {
-            "${formatMb(downloadedBytes)} dimuat turun..."
+            s.updNotifDownloadedOnly(formatMb(downloadedBytes))
         }
 
         return NotificationCompat.Builder(this, CHANNEL_UPDATE_PROGRESS)
             .setSmallIcon(R.drawable.ic_notif_download)
-            .setContentTitle("Memuat turun ScreenCopy v$versionName")
+            .setContentTitle(s.updNotifDownloadingTitle(versionName))
             .setContentText(detail)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -360,16 +386,17 @@ class UpdateDownloadService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .apply { if (openPending != null) setContentIntent(openPending) }
-            .addAction(0, "Batal", cancelPending)
+            .addAction(0, s.cancel, cancelPending)
             .build()
     }
 
     private fun showReadyNotification(versionName: String) {
+        val s = strings()
         val openPending = createOpenSettingsPendingIntent(32)
         val notif = NotificationCompat.Builder(this, CHANNEL_UPDATE_READY)
             .setSmallIcon(R.drawable.ic_notif_download)
-            .setContentTitle("Kemaskini v$versionName sedia")
-            .setContentText("Tekan untuk buka Settings dan pasang APK.")
+            .setContentTitle(s.updNotifReadyTitle(versionName))
+            .setContentText(s.updNotifReadyText)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .apply { if (openPending != null) setContentIntent(openPending) }
@@ -421,22 +448,22 @@ class UpdateDownloadService : Service() {
         stopSelf()
     }
 
-    private fun ensureNotificationChannels() {
+    private fun ensureNotificationChannels(s: AppStrings) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val progressChannel = NotificationChannel(
                 CHANNEL_UPDATE_PROGRESS,
-                "Muat Turun Kemaskini",
+                s.updChannelProgressName,
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Menunjukkan kemajuan muat turun APK kemaskini di latar belakang."
+                description = s.updChannelProgressDesc
                 setShowBadge(false)
             }
             val readyChannel = NotificationChannel(
                 CHANNEL_UPDATE_READY,
-                "Kemaskini Sedia Dipasang",
+                s.updChannelReadyName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Makluman apabila fail APK kemaskini selesai dimuat turun."
+                description = s.updChannelReadyDesc
             }
             notificationManager.createNotificationChannel(progressChannel)
             notificationManager.createNotificationChannel(readyChannel)

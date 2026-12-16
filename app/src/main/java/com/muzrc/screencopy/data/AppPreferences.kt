@@ -20,6 +20,7 @@ private val Context.recorderDataStore: DataStore<Preferences> by preferencesData
 class AppPreferences(private val context: Context) {
 
     private object Keys {
+        val LANGUAGE = stringPreferencesKey("app_language")
         val RESOLUTION = stringPreferencesKey("video_resolution")
         val FRAME_RATE = stringPreferencesKey("frame_rate")
         val BITRATE = stringPreferencesKey("video_bitrate")
@@ -53,6 +54,7 @@ class AppPreferences(private val context: Context) {
         }
 
         RecorderSettings(
+            language = AppLanguage.fromName(prefs[Keys.LANGUAGE]),
             resolution = VideoResolution.fromName(prefs[Keys.RESOLUTION]),
             frameRate = FrameRate.fromName(prefs[Keys.FRAME_RATE]),
             bitrate = VideoBitrate.fromName(prefs[Keys.BITRATE]),
@@ -66,6 +68,10 @@ class AppPreferences(private val context: Context) {
     }
 
     suspend fun getSnapshot(): RecorderSettings = settingsFlow.first()
+
+    suspend fun setLanguage(value: AppLanguage) {
+        context.recorderDataStore.edit { it[Keys.LANGUAGE] = value.name }
+    }
 
     suspend fun setResolution(value: VideoResolution) {
         context.recorderDataStore.edit { it[Keys.RESOLUTION] = value.name }

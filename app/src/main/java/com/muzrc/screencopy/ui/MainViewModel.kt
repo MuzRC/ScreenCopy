@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppPreferences
 import com.muzrc.screencopy.data.AudioSourceMode
 import com.muzrc.screencopy.data.CountdownOption
@@ -16,6 +17,7 @@ import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.RecordingItem
 import com.muzrc.screencopy.data.RecordingRepository
 import com.muzrc.screencopy.data.RecordingUiState
+import com.muzrc.screencopy.data.StringsProvider
 import com.muzrc.screencopy.data.VideoBitrate
 import com.muzrc.screencopy.data.VideoOrientation
 import com.muzrc.screencopy.data.VideoResolution
@@ -138,6 +140,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setLanguage(value: AppLanguage) {
+        viewModelScope.launch {
+            preferences.setLanguage(value)
+            UpdateStateHolder.clearMessages()
+        }
+    }
+
     fun setResolution(value: VideoResolution) {
         viewModelScope.launch { preferences.setResolution(value) }
     }
@@ -206,7 +215,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteDownloadedApkAndReset() {
+        val s = StringsProvider.of(settings.value.language)
         ApkInstaller.deleteDownloadedFiles(appContext)
-        UpdateStateHolder.resetToIdle("Fail muat turun kemaskini telah dipadam.")
+        UpdateStateHolder.resetToIdle(s.updDeletedStatus)
     }
 }

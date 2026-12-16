@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -64,14 +65,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muzrc.screencopy.BuildConfig
+import com.muzrc.screencopy.data.AppLanguage
+import com.muzrc.screencopy.data.AppStrings
 import com.muzrc.screencopy.data.AudioSourceMode
 import com.muzrc.screencopy.data.CountdownOption
 import com.muzrc.screencopy.data.FrameRate
 import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.RecordingRepository
+import com.muzrc.screencopy.data.StringsProvider
 import com.muzrc.screencopy.data.VideoBitrate
 import com.muzrc.screencopy.data.VideoOrientation
 import com.muzrc.screencopy.data.VideoResolution
+import com.muzrc.screencopy.data.localizedDescription
+import com.muzrc.screencopy.data.localizedLabel
 import com.muzrc.screencopy.ui.theme.AccentAmber
 import com.muzrc.screencopy.ui.theme.AccentBlue
 import com.muzrc.screencopy.ui.theme.AccentGreen
@@ -104,6 +110,7 @@ fun SettingsScreen(
     permissions: PermissionStatus,
     updateState: UpdateUiState,
     onBack: () -> Unit,
+    onSetLanguage: (AppLanguage) -> Unit,
     onSetResolution: (VideoResolution) -> Unit,
     onSetFrameRate: (FrameRate) -> Unit,
     onSetBitrate: (VideoBitrate) -> Unit,
@@ -122,6 +129,8 @@ fun SettingsScreen(
     onInstallUpdateApk: () -> Unit,
     onDeleteDownloadedApk: () -> Unit
 ) {
+    val lang = settings.language
+    val s = StringsProvider.of(lang)
     var activeDialog by remember { mutableStateOf<SettingsDialogType?>(null) }
 
     Scaffold(
@@ -136,14 +145,14 @@ fun SettingsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Kembali",
+                            contentDescription = s.back,
                             tint = TextPrimary
                         )
                     }
                 },
                 title = {
                     Text(
-                        text = "Tetapan",
+                        text = s.settingsTitle,
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp
                     )
@@ -160,68 +169,77 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 0. Suis Dwibahasa (BM / English)
+            SettingsSectionCard(title = s.sectionLanguage) {
+                BilingualSwitchRow(
+                    language = lang,
+                    strings = s,
+                    onSetLanguage = onSetLanguage
+                )
+            }
+
             // A. Tetapan Video
-            SettingsSectionCard(title = "Tetapan Video") {
+            SettingsSectionCard(title = s.sectionVideo) {
                 SettingsValueRow(
-                    title = "Resolusi",
-                    value = settings.resolution.label,
+                    title = s.resolutionTitle,
+                    value = settings.resolution.localizedLabel(lang),
                     onClick = { activeDialog = SettingsDialogType.RESOLUTION }
                 )
                 SettingsDivider()
                 SettingsValueRow(
-                    title = "Kadar Bingkai (FPS)",
-                    value = settings.frameRate.label,
+                    title = s.fpsTitle,
+                    value = settings.frameRate.localizedLabel(lang),
                     onClick = { activeDialog = SettingsDialogType.FRAME_RATE }
                 )
                 SettingsDivider()
                 SettingsValueRow(
-                    title = "Kualiti / Bitrate",
-                    value = settings.bitrate.label,
+                    title = s.bitrateTitle,
+                    value = settings.bitrate.localizedLabel(lang),
                     onClick = { activeDialog = SettingsDialogType.BITRATE }
                 )
                 SettingsDivider()
                 SettingsValueRow(
-                    title = "Orientasi Skrin",
-                    value = settings.orientation.label,
+                    title = s.orientationTitle,
+                    value = settings.orientation.localizedLabel(lang),
                     onClick = { activeDialog = SettingsDialogType.ORIENTATION }
                 )
             }
 
             // B. Tetapan Audio & Kelakuan
-            SettingsSectionCard(title = "Audio & Kelakuan Rakaman") {
+            SettingsSectionCard(title = s.sectionAudioBehavior) {
                 SettingsValueRow(
-                    title = "Sumber Audio",
-                    value = settings.audioMode.label,
-                    subtitle = "Sesetengah app ber-DRM sekat audio dalaman secara automatik.",
+                    title = s.audioSourceTitle,
+                    value = settings.audioMode.localizedLabel(lang),
+                    subtitle = s.drmAudioNote,
                     onClick = { activeDialog = SettingsDialogType.AUDIO_MODE }
                 )
                 SettingsDivider()
                 SettingsValueRow(
-                    title = "Kiraan Detik (Countdown)",
-                    value = settings.countdown.label,
+                    title = s.countdownTitle,
+                    value = settings.countdown.localizedLabel(lang),
                     onClick = { activeDialog = SettingsDialogType.COUNTDOWN }
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
-                    title = "Auto-Minimize",
-                    subtitle = "Turun ke latar belakang secara automatik apabila mula rakam dari app.",
+                    title = s.autoMinimizeTitle,
+                    subtitle = s.autoMinimizeSubtitle,
                     checked = settings.autoMinimize,
                     onCheckedChange = onSetAutoMinimize
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
-                    title = "Butang Terapung (Floating)",
-                    subtitle = "Kekal terapung di skrin supaya senang tekan Mula, Jeda atau Stop dari mana-mana app.",
+                    title = s.floatingButtonTitle,
+                    subtitle = s.floatingButtonSubtitle,
                     checked = settings.floatingButtonEnabled,
                     onCheckedChange = onToggleFloatingButton
                 )
             }
 
             // C. Storan & Semakan Izin
-            SettingsSectionCard(title = "Storan & Status Izin") {
+            SettingsSectionCard(title = s.sectionStoragePermissions) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Text(
-                        text = "Folder Simpanan Video",
+                        text = s.videoFolderTitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Medium
@@ -235,32 +253,37 @@ fun SettingsScreen(
                 }
                 SettingsDivider()
                 PermissionDiagnosticRow(
-                    title = "Notifikasi",
+                    title = s.permNotifications,
                     granted = permissions.hasNotifications,
+                    strings = s,
                     onFix = onRequestNotificationPermission
                 )
                 SettingsDivider()
                 PermissionDiagnosticRow(
-                    title = "Mikrofon / Audio",
+                    title = s.permMicrophone,
                     granted = permissions.hasMicrophone,
+                    strings = s,
                     onFix = onRequestMicPermission
                 )
                 SettingsDivider()
                 PermissionDiagnosticRow(
-                    title = "Papar Atas App Lain (Butang Terapung)",
+                    title = s.permOverlay,
                     granted = permissions.hasOverlay,
+                    strings = s,
                     onFix = onRequestOverlayPermission
                 )
                 SettingsDivider()
                 PermissionDiagnosticRow(
-                    title = "Pasang APK Kemaskini",
+                    title = s.permInstallApk,
                     granted = permissions.hasInstallPackages,
+                    strings = s,
                     onFix = onRequestInstallPermission
                 )
             }
 
             // D. Kad Kemaskini Manual 5-Keadaan
             ManualUpdateCard(
+                strings = s,
                 updateState = updateState,
                 lastCheckMs = settings.lastUpdateCheckMs,
                 onCheckUpdate = onCheckUpdate,
@@ -272,7 +295,7 @@ fun SettingsScreen(
 
             // Kredit Pencipta & Versi
             Text(
-                text = "ScreenCopy v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Musa Bin Sarudin",
+                text = s.footerCredit(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary.copy(alpha = 0.7f),
                 modifier = Modifier
@@ -282,14 +305,14 @@ fun SettingsScreen(
         }
     }
 
-    // Dialog Pilihan Radio
     when (activeDialog) {
         SettingsDialogType.RESOLUTION -> {
             SingleChoiceDialog(
-                title = "Pilih Resolusi",
+                title = s.dialogResolutionTitle,
+                closeLabel = s.close,
                 items = VideoResolution.entries,
                 selected = settings.resolution,
-                labelProvider = { it.label },
+                labelProvider = { it.localizedLabel(lang) },
                 onSelect = {
                     onSetResolution(it)
                     activeDialog = null
@@ -300,10 +323,11 @@ fun SettingsScreen(
 
         SettingsDialogType.FRAME_RATE -> {
             SingleChoiceDialog(
-                title = "Pilih Kadar Bingkai",
+                title = s.dialogFpsTitle,
+                closeLabel = s.close,
                 items = FrameRate.entries,
                 selected = settings.frameRate,
-                labelProvider = { it.label },
+                labelProvider = { it.localizedLabel(lang) },
                 onSelect = {
                     onSetFrameRate(it)
                     activeDialog = null
@@ -314,10 +338,11 @@ fun SettingsScreen(
 
         SettingsDialogType.BITRATE -> {
             SingleChoiceDialog(
-                title = "Pilih Kualiti / Bitrate",
+                title = s.dialogBitrateTitle,
+                closeLabel = s.close,
                 items = VideoBitrate.entries,
                 selected = settings.bitrate,
-                labelProvider = { it.label },
+                labelProvider = { it.localizedLabel(lang) },
                 onSelect = {
                     onSetBitrate(it)
                     activeDialog = null
@@ -328,10 +353,11 @@ fun SettingsScreen(
 
         SettingsDialogType.ORIENTATION -> {
             SingleChoiceDialog(
-                title = "Pilih Orientasi",
+                title = s.dialogOrientationTitle,
+                closeLabel = s.close,
                 items = VideoOrientation.entries,
                 selected = settings.orientation,
-                labelProvider = { it.label },
+                labelProvider = { it.localizedLabel(lang) },
                 onSelect = {
                     onSetOrientation(it)
                     activeDialog = null
@@ -342,6 +368,8 @@ fun SettingsScreen(
 
         SettingsDialogType.AUDIO_MODE -> {
             AudioModeDialog(
+                lang = lang,
+                strings = s,
                 selected = settings.audioMode,
                 onSelect = {
                     onSetAudioMode(it)
@@ -353,10 +381,11 @@ fun SettingsScreen(
 
         SettingsDialogType.COUNTDOWN -> {
             SingleChoiceDialog(
-                title = "Kiraan Detik Sebelum Rakam",
+                title = s.dialogCountdownTitle,
+                closeLabel = s.close,
                 items = CountdownOption.entries,
                 selected = settings.countdown,
-                labelProvider = { it.label },
+                labelProvider = { it.localizedLabel(lang) },
                 onSelect = {
                     onSetCountdown(it)
                     activeDialog = null
@@ -366,6 +395,76 @@ fun SettingsScreen(
         }
 
         null -> Unit
+    }
+}
+
+@Composable
+private fun BilingualSwitchRow(
+    language: AppLanguage,
+    strings: AppStrings,
+    onSetLanguage: (AppLanguage) -> Unit
+) {
+    val isEnglish = language == AppLanguage.EN
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                onSetLanguage(if (isEnglish) AppLanguage.BM else AppLanguage.EN)
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Language,
+            contentDescription = null,
+            tint = AccentBlue,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = strings.bilingualSwitchTitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = strings.bilingualSwitchSubtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = AppLanguage.BM.shortLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (!isEnglish) FontWeight.Bold else FontWeight.Normal,
+                color = if (!isEnglish) AccentBlue else TextSecondary
+            )
+            Switch(
+                checked = isEnglish,
+                onCheckedChange = { checked ->
+                    onSetLanguage(if (checked) AppLanguage.EN else AppLanguage.BM)
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = AccentBlue,
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = SurfaceElevated
+                )
+            )
+            Text(
+                text = AppLanguage.EN.shortLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isEnglish) FontWeight.Bold else FontWeight.Normal,
+                color = if (isEnglish) AccentBlue else TextSecondary
+            )
+        }
     }
 }
 
@@ -494,6 +593,7 @@ private fun SettingsSwitchRow(
 private fun PermissionDiagnosticRow(
     title: String,
     granted: Boolean,
+    strings: AppStrings,
     onFix: () -> Unit
 ) {
     val dotColor = if (granted) AccentGreen else AccentAmber
@@ -518,7 +618,7 @@ private fun PermissionDiagnosticRow(
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = if (granted) "Lulus" else "Benarkan →",
+            text = if (granted) strings.permGranted else strings.permAllowAction,
             style = MaterialTheme.typography.labelMedium,
             color = dotColor,
             fontWeight = FontWeight.SemiBold
@@ -528,6 +628,7 @@ private fun PermissionDiagnosticRow(
 
 @Composable
 private fun ManualUpdateCard(
+    strings: AppStrings,
     updateState: UpdateUiState,
     lastCheckMs: Long,
     onCheckUpdate: () -> Unit,
@@ -536,7 +637,7 @@ private fun ManualUpdateCard(
     onInstallApk: () -> Unit,
     onDeleteAndRecheck: () -> Unit
 ) {
-    SettingsSectionCard(title = "Kemaskini Aplikasi") {
+    SettingsSectionCard(title = strings.sectionAppUpdate) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -557,7 +658,7 @@ private fun ManualUpdateCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Versi Semasa: v${BuildConfig.VERSION_NAME}",
+                        text = strings.currentVersionLabel(BuildConfig.VERSION_NAME),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -566,7 +667,7 @@ private fun ManualUpdateCard(
 
                 if (lastCheckMs > 0L) {
                     Text(
-                        text = formatLastChecked(lastCheckMs),
+                        text = strings.lastCheckedLabel(formatLastCheckedTime(lastCheckMs)),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
@@ -588,7 +689,6 @@ private fun ManualUpdateCard(
             }
 
             when (updateState.stage) {
-                // 1. Sedia
                 UpdateStage.IDLE -> {
                     Button(
                         onClick = onCheckUpdate,
@@ -605,11 +705,10 @@ private fun ManualUpdateCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Semak Kemaskini", fontWeight = FontWeight.Bold)
+                        Text(strings.checkUpdateButton, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // 2. Menyemak
                 UpdateStage.CHECKING -> {
                     Button(
                         onClick = {},
@@ -627,11 +726,10 @@ private fun ManualUpdateCard(
                             color = AccentBlue
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Menyemak rilis terkini...")
+                        Text(strings.checkingUpdateButton)
                     }
                 }
 
-                // 3. Ada Versi Baru
                 UpdateStage.AVAILABLE -> {
                     val info = updateState.updateInfo
                     if (info != null) {
@@ -648,7 +746,7 @@ private fun ManualUpdateCard(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Versi Baru: v${info.versionName}",
+                                    text = strings.newVersionLabel(info.versionName),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = AccentGreen,
                                     fontWeight = FontWeight.Bold
@@ -683,12 +781,11 @@ private fun ManualUpdateCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Muat Turun Kemaskini", fontWeight = FontWeight.Bold)
+                            Text(strings.downloadUpdateButton, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
-                // 4. Sedang Muat Turun
                 UpdateStage.DOWNLOADING -> {
                     val fraction = (updateState.progressPercent / 100f).coerceIn(0f, 1f)
                     Column(
@@ -705,7 +802,9 @@ private fun ManualUpdateCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Memuat turun v${updateState.updateInfo?.versionName ?: "..."}",
+                                text = strings.downloadingVersionLabel(
+                                    updateState.updateInfo?.versionName ?: "..."
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -714,7 +813,7 @@ private fun ManualUpdateCard(
                                 onClick = onCancelDownload,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
-                                Text("Batal", color = RecordRed, fontWeight = FontWeight.Bold)
+                                Text(strings.cancel, color = RecordRed, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -763,14 +862,13 @@ private fun ManualUpdateCard(
                         }
 
                         Text(
-                            text = "Berjalan di latar belakang walau skrin padam.",
+                            text = strings.backgroundDownloadNote,
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )
                     }
                 }
 
-                // 5. Muat Turun Selesai -> Butang Install APK
                 UpdateStage.READY_TO_INSTALL -> {
                     Row(
                         modifier = Modifier
@@ -788,7 +886,9 @@ private fun ManualUpdateCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Fail APK v${updateState.downloadedVersionName ?: "baru"} sedia dipasang",
+                            text = strings.apkReadyBanner(
+                                updateState.downloadedVersionName ?: "new"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Medium
@@ -815,7 +915,7 @@ private fun ManualUpdateCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Pasang APK (Install)", fontWeight = FontWeight.Bold)
+                            Text(strings.installApkButton, fontWeight = FontWeight.Bold)
                         }
 
                         OutlinedIconButton(
@@ -824,7 +924,7 @@ private fun ManualUpdateCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Padam fail muat turun",
+                                contentDescription = strings.deleteDownloadedDesc,
                                 tint = TextSecondary
                             )
                         }
@@ -838,6 +938,7 @@ private fun ManualUpdateCard(
 @Composable
 private fun <T> SingleChoiceDialog(
     title: String,
+    closeLabel: String,
     items: List<T>,
     selected: T,
     labelProvider: (T) -> String,
@@ -876,7 +977,7 @@ private fun <T> SingleChoiceDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Tutup", color = TextSecondary)
+                Text(closeLabel, color = TextSecondary)
             }
         }
     )
@@ -884,6 +985,8 @@ private fun <T> SingleChoiceDialog(
 
 @Composable
 private fun AudioModeDialog(
+    lang: AppLanguage,
+    strings: AppStrings,
     selected: AudioSourceMode,
     onSelect: (AudioSourceMode) -> Unit,
     onDismiss: () -> Unit
@@ -892,7 +995,7 @@ private fun AudioModeDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceDark,
         titleContentColor = TextPrimary,
-        title = { Text("Sumber Audio", fontWeight = FontWeight.Bold) },
+        title = { Text(strings.dialogAudioTitle, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 AudioSourceMode.entries.forEach { mode ->
@@ -913,13 +1016,13 @@ private fun AudioModeDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = mode.label,
+                                text = mode.localizedLabel(lang),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (supported) TextPrimary else TextSecondary.copy(alpha = 0.5f)
                             )
                             Text(
-                                text = if (supported) mode.description else "Memerlukan Android 10 ke atas.",
+                                text = if (supported) mode.localizedDescription(lang) else strings.requiresAndroid10,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary.copy(alpha = if (supported) 0.9f else 0.5f)
                             )
@@ -930,13 +1033,13 @@ private fun AudioModeDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Tutup", color = TextSecondary)
+                Text(strings.close, color = TextSecondary)
             }
         }
     )
 }
 
-private fun formatLastChecked(timestampMs: Long): String {
+private fun formatLastCheckedTime(timestampMs: Long): String {
     val fmt = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
-    return "Semak: ${fmt.format(Date(timestampMs))}"
+    return fmt.format(Date(timestampMs))
 }

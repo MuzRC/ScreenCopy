@@ -3,6 +3,8 @@ package com.muzrc.screencopy.update
 import android.content.Context
 import com.muzrc.screencopy.BuildConfig
 import com.muzrc.screencopy.data.AppPreferences
+import com.muzrc.screencopy.data.AppStrings
+import com.muzrc.screencopy.data.StringsProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -39,15 +41,18 @@ object UpdateChecker {
             return@withContext
         }
 
+        val lang = AppPreferences(context.applicationContext).getSnapshot().language
+        val s = StringsProvider.of(lang)
+
         if (verified.versionCode > BuildConfig.VERSION_CODE.toLong()) {
             UpdateStateHolder.setReadyToInstall(
                 apkPath = apkFile.absolutePath,
                 versionName = verified.versionName,
                 versionCode = verified.versionCode.toInt(),
-                totalBytes = verified.sizeBytes
+                totalBytes = verified.sizeBytes,
+                statusMessage = s.updReadyStatus(verified.versionName)
             )
         } else {
-            // Versi APK yang dimuat turun sudah pun dipasang — bersihkan fail lama
             ApkInstaller.deleteDownloadedFiles(context)
         }
     }
@@ -59,17 +64,21 @@ object UpdateChecker {
             return
         }
 
+        val prefs = AppPreferences(context.applicationContext)
+        val lang = prefs.getSnapshot().language
+        val s = StringsProvider.of(lang)
+
         UpdateStateHolder.setChecking()
 
         val result = withContext(Dispatchers.IO) {
-            fetchFromVersionJson() ?: fetchFromGitHubReleaseFallback()
+            fetchFromVersionJson(s) ?: fetchFromGitHubReleaseFallback(s)
         }
 
-        AppPreferences(context.applicationContext).setLastUpdateCheckMs(System.currentTimeMillis())
+        prefs.setLastUpdateCheckMs(System.currentTimeMillis())
 
         if (result == null) {
             UpdateStateHolder.setError(
-                message = "Gagal menyemak kemaskini. Sila pastikan sambungan internet aktif atau rilis sudah tersedia.",
+                message = s.updCheckFailed,
                 keepAvailableIfPossible = false
             )
             return
@@ -92,11 +101,10 @@ object UpdateChecker {
                     ApkInstaller.deleteDownloadedFiles(context)
                 }
             }
-            UpdateStateHolder.setUpToDate("Anda sudah menggunakan versi terkini (v$currentName).")
+            UpdateStateHolder.setUpToDate(s.updUpToDateWithVersion(currentName))
             return
         }
 
-        // Semak jika APK versi terbaru ini sebenarnya sudah selesai dimuat turun
         val localVerified = withContext(Dispatchers.IO) {
             val file = ApkInstaller.getApkFile(context)
             val info = ApkInstaller.verifyApk(context, file)
@@ -117,14 +125,15 @@ object UpdateChecker {
                 versionName = verified.versionName,
                 versionCode = verified.versionCode.toInt(),
                 totalBytes = verified.sizeBytes,
-                info = result
+                info = result,
+                statusMessage = s.updReadyStatus(verified.versionName)
             )
         } else {
             UpdateStateHolder.setAvailable(result)
         }
     }
 
-    private fun fetchFromVersionJson(): UpdateInfo? {
+    private fun fetchFromVersionJson(s: AppStrings): UpdateInfo? {
         val url = "$VERSION_JSON_URL?t=${System.currentTimeMillis()}"
         val request = Request.Builder()
             .url(url)
@@ -158,14 +167,14 @@ object UpdateChecker {
                     versionName = versionName,
                     apkUrl = apkUrl,
                     sizeBytes = sizeBytes,
-                    releaseNotes = notes.ifBlank { "- Penambahbaikan kestabilan dan prestasi aplikasi." },
+                    releaseNotes = notes.ifBlank { s.updDefaultNotes },
                     updatedAt = updatedAt
                 )
             }
         }.getOrNull()
     }
 
-    private fun fetchFromGitHubReleaseFallback(): UpdateInfo? {
+    private fun fetchFromGitHubReleaseFallback(s: AppStrings): UpdateInfo? {
         val request = Request.Builder()
             .url(GITHUB_LATEST_RELEASE_URL)
             .header("Accept", "application/vnd.github+json")
@@ -203,7 +212,7 @@ object UpdateChecker {
                     versionName = tagName,
                     apkUrl = apkUrl,
                     sizeBytes = apkSize,
-                    releaseNotes = notes.ifBlank { "- Kemaskini baharu ScreenCopy v$tagName." },
+                    releaseNotes = notes.ifBlank { s.updFallbackNotes(tagName) },
                     updatedAt = publishedAt
                 )
             }

@@ -112,6 +112,7 @@ enum class CountdownOption(
 }
 
 data class RecorderSettings(
+    val language: AppLanguage = AppLanguage.BM,
     val resolution: VideoResolution = VideoResolution.FHD_1080,
     val frameRate: FrameRate = FrameRate.FPS_30,
     val bitrate: VideoBitrate = VideoBitrate.AUTO,

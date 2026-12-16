@@ -19,12 +19,16 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.muzrc.screencopy.R
+import com.muzrc.screencopy.data.AppLanguage
 import com.muzrc.screencopy.data.AppPreferences
+import com.muzrc.screencopy.data.AppStrings
 import com.muzrc.screencopy.data.AudioSourceMode
 import com.muzrc.screencopy.data.PreparedVideoOutput
 import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.RecordingRepository
 import com.muzrc.screencopy.data.RecordingStatus
+import com.muzrc.screencopy.data.StringsProvider
+import com.muzrc.screencopy.data.localizedShortLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,17 +97,20 @@ class ScreenRecordService : Service() {
     private var startJob: Job? = null
     private var timerJob: Job? = null
 
+    private var activeLanguage: AppLanguage = AppLanguage.BM
     private var activeAccumulatedMs = 0L
     private var lastResumeElapsedRealtime = 0L
     private var isPaused = false
     private var isStopping = false
+
+    private fun strings(): AppStrings = StringsProvider.of(activeLanguage)
 
     override fun onCreate() {
         super.onCreate()
         preferences = AppPreferences(applicationContext)
         repository = RecordingRepository(applicationContext)
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureNotificationChannels()
+        ensureNotificationChannels(strings())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -129,7 +136,7 @@ class ScreenRecordService : Service() {
         val fromApp = intent.getBooleanExtra(EXTRA_FROM_APP, false)
 
         if (resultCode == Int.MIN_VALUE || resultData == null) {
-            RecordingStateHolder.setIdle(errorMessage = "Data izin rakaman skrin tidak lengkap.")
+            RecordingStateHolder.setIdle(errorMessage = strings().recErrMissingData)
             stopSelf()
             return
         }
@@ -142,13 +149,16 @@ class ScreenRecordService : Service() {
         startJob?.cancel()
         startJob = serviceScope.launch {
             val settings = preferences.getSnapshot()
+            activeLanguage = settings.language
+            val s = strings()
+            ensureNotificationChannels(s)
 
             // Naik taraf kepada Foreground Service SEBELUM memanggil getMediaProjection (wajib Android 14+)
             promoteForeground(
                 settings = settings,
                 notification = buildRecordingNotification(
-                    title = "Menyediakan rakaman...",
-                    text = "Sila tunggu sebentar",
+                    title = s.recPreparingTitle,
+                    text = s.recPreparingText,
                     showPauseResume = false
                 )
             )
@@ -165,8 +175,8 @@ class ScreenRecordService : Service() {
                     notificationManager.notify(
                         NOTIF_RECORDING_ID,
                         buildRecordingNotification(
-                            title = "Rakaman bermula dalam $sec...",
-                            text = "Tekan Berhenti untuk batal",
+                            title = s.recCountdownTitle(sec),
+                            text = s.recCountdownText,
                             showPauseResume = false
                         )
                     )
@@ -182,7 +192,7 @@ class ScreenRecordService : Service() {
             }.getOrNull()
 
             if (projection == null) {
-                RecordingStateHolder.setIdle(errorMessage = "Gagal memulakan sesi MediaProjection.")
+                RecordingStateHolder.setIdle(errorMessage = s.recErrProjectionFailed)
                 stopForegroundAndSelf()
                 return@launch
             }
@@ -211,7 +221,7 @@ class ScreenRecordService : Service() {
                     repository.finalizeVideoOutput(output, 0L, success = false)
                 }
                 currentOutput = null
-                RecordingStateHolder.setIdle(errorMessage = "Enjin rakaman gagal dimulakan pada peranti ini.")
+                RecordingStateHolder.setIdle(errorMessage = s.recErrEngineFailed)
                 stopForegroundAndSelf()
                 return@launch
             }
@@ -261,7 +271,6 @@ class ScreenRecordService : Service() {
         currentOutput = null
 
         if (recEngine == null) {
-            // Dibatalkan semasa kiraan detik
             if (output != null) {
                 serviceScope.launch(Dispatchers.IO) {
                     repository.finalizeVideoOutput(output, 0L, success = false)
@@ -289,9 +298,7 @@ class ScreenRecordService : Service() {
                 RecordingStateHolder.notifyRecordingsChanged()
                 showSavedNotification(output)
             } else {
-                RecordingStateHolder.setIdle(
-                    errorMessage = "Rakaman terlalu pendek atau tiada bingkai video sempat disimpan."
-                )
+                RecordingStateHolder.setIdle(errorMessage = strings().recErrTooShort)
             }
 
             stopForegroundAndSelf()
@@ -340,12 +347,14 @@ class ScreenRecordService : Service() {
     }
 
     private fun updateLiveNotification() {
+        val s = strings()
         val elapsedStr = formatDuration(currentElapsedMs())
-        val statusText = if (isPaused) "Dijeda" else "Sedang Merakam"
-        val audioLabel = engine?.actualAudioMode?.shortLabel ?: "Senyap"
+        val statusText = if (isPaused) s.recLivePaused else s.recLiveRecording
+        val audioMode = engine?.actualAudioMode ?: AudioSourceMode.NONE
+        val audioLabel = audioMode.localizedShortLabel(activeLanguage)
         val notif = buildRecordingNotification(
             title = "$statusText • $elapsedStr",
-            text = "Audio: $audioLabel",
+            text = s.recLiveAudioPrefix(audioLabel),
             showPauseResume = true
         )
         notificationManager.notify(NOTIF_RECORDING_ID, notif)
@@ -356,6 +365,7 @@ class ScreenRecordService : Service() {
         text: String,
         showPauseResume: Boolean
     ): Notification {
+        val s = strings()
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         val contentPending = if (launchIntent != null) {
             PendingIntent.getActivity(
@@ -402,16 +412,17 @@ class ScreenRecordService : Service() {
             )
             builder.addAction(
                 0,
-                if (isPaused) "Sambung" else "Jeda",
+                if (isPaused) s.resume else s.pause,
                 pauseResumePending
             )
         }
 
-        builder.addAction(0, "Berhenti", stopPending)
+        builder.addAction(0, s.stop, stopPending)
         return builder.build()
     }
 
     private fun showSavedNotification(output: PreparedVideoOutput) {
+        val s = strings()
         val openIntent = if (output.mediaStoreUri != null) {
             Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(output.mediaStoreUri, "video/mp4")
@@ -432,7 +443,7 @@ class ScreenRecordService : Service() {
 
         val notif = NotificationCompat.Builder(this, CHANNEL_SAVED)
             .setSmallIcon(R.drawable.ic_notif_record)
-            .setContentTitle("Rakaman disimpan")
+            .setContentTitle(s.recSavedTitle)
             .setContentText(output.displayName)
             .setAutoCancel(true)
             .apply { if (pending != null) setContentIntent(pending) }
@@ -461,22 +472,22 @@ class ScreenRecordService : Service() {
         stopSelf()
     }
 
-    private fun ensureNotificationChannels() {
+    private fun ensureNotificationChannels(s: AppStrings) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val recChannel = NotificationChannel(
                 CHANNEL_RECORDING,
-                "Rakaman Skrin Aktif",
+                s.recChannelActiveName,
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Kawalan dan pemasa semasa rakaman skrin berjalan."
+                description = s.recChannelActiveDesc
                 setShowBadge(false)
             }
             val savedChannel = NotificationChannel(
                 CHANNEL_SAVED,
-                "Rakaman Disimpan",
+                s.recChannelSavedName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Makluman apabila fail video selesai disimpan ke Galeri."
+                description = s.recChannelSavedDesc
             }
             notificationManager.createNotificationChannel(recChannel)
             notificationManager.createNotificationChannel(savedChannel)

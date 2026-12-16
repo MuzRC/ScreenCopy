@@ -25,9 +25,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.muzrc.screencopy.data.AppStrings
 import com.muzrc.screencopy.data.AudioSourceMode
 import com.muzrc.screencopy.data.CountdownOption
 import com.muzrc.screencopy.data.RecordingItem
+import com.muzrc.screencopy.data.StringsProvider
+import com.muzrc.screencopy.data.localizedShortLabel
 import com.muzrc.screencopy.service.FloatingControlService
 import com.muzrc.screencopy.service.ScreenRecordService
 import com.muzrc.screencopy.ui.HomeScreen
@@ -48,6 +51,8 @@ class MainActivity : ComponentActivity() {
     private var pendingEnableFloatingAfterOverlay by mutableStateOf(false)
     private var pendingInstallAfterPermission by mutableStateOf(false)
 
+    private fun currentStrings(): AppStrings = StringsProvider.of(viewModel.settings.value.language)
+
     private val notificationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
@@ -64,9 +69,10 @@ class MainActivity : ComponentActivity() {
             if (granted) {
                 viewModel.setAudioMode(targetMode)
             } else {
+                val lang = viewModel.settings.value.language
                 Toast.makeText(
                     this,
-                    "Izin mikrofon diperlukan untuk mod ${targetMode.shortLabel}.",
+                    currentStrings().toastMicRequired(targetMode.localizedShortLabel(lang)),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -128,6 +134,7 @@ class MainActivity : ComponentActivity() {
                         permissions = permissions,
                         updateState = updateState,
                         onBack = { showSettingsScreen = false },
+                        onSetLanguage = viewModel::setLanguage,
                         onSetResolution = viewModel::setResolution,
                         onSetFrameRate = viewModel::setFrameRate,
                         onSetBitrate = viewModel::setBitrate,
@@ -287,7 +294,7 @@ class MainActivity : ComponentActivity() {
         } else {
             Toast.makeText(
                 this,
-                "Sila benarkan izin 'Papar atas app lain' untuk butang terapung.",
+                currentStrings().toastOverlayRequired,
                 Toast.LENGTH_LONG
             ).show()
             openOverlayPermissionSettings(enableAfter = true)
@@ -310,6 +317,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleInstallDownloadedApk() {
+        val lang = viewModel.settings.value.language
+        val s = StringsProvider.of(lang)
         val apkPath = viewModel.updateState.value.downloadedApkPath
         val apkFile = if (!apkPath.isNullOrBlank()) {
             File(apkPath)
@@ -318,7 +327,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (!apkFile.exists()) {
-            Toast.makeText(this, "Fail APK kemaskini tidak dijumpai.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, s.toastApkNotFound, Toast.LENGTH_SHORT).show()
             viewModel.deleteDownloadedApkAndReset()
             return
         }
@@ -326,18 +335,18 @@ class MainActivity : ComponentActivity() {
         if (!ApkInstaller.canRequestPackageInstalls(this)) {
             Toast.makeText(
                 this,
-                "Sila benarkan 'Pasang aplikasi tidak diketahui' untuk ScreenCopy.",
+                s.toastInstallPermRequired,
                 Toast.LENGTH_LONG
             ).show()
             openInstallPermissionSettings(installAfter = true)
             return
         }
 
-        val launchResult = ApkInstaller.launchInstaller(this, apkFile)
+        val launchResult = ApkInstaller.launchInstaller(this, apkFile, lang)
         launchResult.onFailure { err ->
             Toast.makeText(
                 this,
-                err.localizedMessage ?: "Gagal membuka pemasang APK.",
+                err.localizedMessage ?: s.toastInstallerFailed,
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -350,7 +359,7 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { startActivity(intent) }
             .onFailure {
-                Toast.makeText(this, "Tiada pemain video ditemui.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, currentStrings().toastNoVideoPlayer, Toast.LENGTH_SHORT).show()
             }
     }
 
@@ -361,7 +370,7 @@ class MainActivity : ComponentActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching {
-            startActivity(Intent.createChooser(shareIntent, "Kongsi Rakaman"))
+            startActivity(Intent.createChooser(shareIntent, currentStrings().shareRecordingChooser))
         }
     }
 }

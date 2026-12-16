@@ -81,16 +81,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muzrc.screencopy.data.AppLanguage
+import com.muzrc.screencopy.data.AppStrings
 import com.muzrc.screencopy.data.AudioSourceMode
-import com.muzrc.screencopy.data.CountdownOption
 import com.muzrc.screencopy.data.RecorderSettings
 import com.muzrc.screencopy.data.RecordingItem
 import com.muzrc.screencopy.data.RecordingRepository
 import com.muzrc.screencopy.data.RecordingStatus
 import com.muzrc.screencopy.data.RecordingUiState
+import com.muzrc.screencopy.data.StringsProvider
+import com.muzrc.screencopy.data.localizedDescription
+import com.muzrc.screencopy.data.localizedLabel
+import com.muzrc.screencopy.data.localizedShortLabel
 import com.muzrc.screencopy.ui.theme.AccentAmber
 import com.muzrc.screencopy.ui.theme.AccentBlue
 import com.muzrc.screencopy.ui.theme.AccentGreen
@@ -128,6 +134,8 @@ fun HomeScreen(
     onDeleteRecording: (RecordingItem) -> Unit,
     onDismissBanner: () -> Unit
 ) {
+    val lang = settings.language
+    val s = StringsProvider.of(lang)
     var showAudioSheet by remember { mutableStateOf(false) }
     var itemToDelete by remember { mutableStateOf<RecordingItem?>(null) }
 
@@ -159,14 +167,14 @@ fun HomeScreen(
                     IconButton(onClick = onRefreshRecordings) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Muat Semula",
+                            contentDescription = s.refresh,
                             tint = TextSecondary
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Tetapan",
+                            contentDescription = s.settings,
                             tint = TextPrimary
                         )
                     }
@@ -175,6 +183,7 @@ fun HomeScreen(
         },
         bottomBar = {
             BottomControlDock(
+                strings = s,
                 recordingState = recordingState,
                 onStartRecording = onStartRecording,
                 onPauseResume = onPauseResume,
@@ -187,9 +196,9 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Bar Status Tetapan tepat bawah TopAppBar
             StatusChipBar(
                 settings = settings,
+                strings = s,
                 isFloatingActive = isFloatingActive,
                 isRecordingBusy = recordingState.status != RecordingStatus.IDLE,
                 onClickVideo = onOpenSettings,
@@ -198,25 +207,25 @@ fun HomeScreen(
                 onClickFloating = onToggleFloatingQuick
             )
 
-            // Makluman ralat atau berjaya simpan
             if (recordingState.errorMessage != null || recordingState.lastSavedName != null) {
                 StatusFeedbackBanner(
+                    strings = s,
                     isError = recordingState.errorMessage != null,
                     message = recordingState.errorMessage
-                        ?: "Disimpan: ${recordingState.lastSavedName}",
+                        ?: "${s.savedBannerPrefix}: ${recordingState.lastSavedName}",
                     onDismiss = onDismissBanner
                 )
             }
 
-            // Kad Status Rakaman Aktif
             if (recordingState.status != RecordingStatus.IDLE) {
                 ActiveRecordingCard(
                     state = recordingState,
+                    lang = lang,
+                    strings = s,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
 
-            // Tajuk Senarai Rakaman
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -225,7 +234,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Rakaman Terkini (${recordings.size})",
+                    text = s.recentRecordingsTitle(recordings.size),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextSecondary,
                     fontWeight = FontWeight.SemiBold
@@ -237,7 +246,6 @@ fun HomeScreen(
                 )
             }
 
-            // Zon Tengah: Senarai Video
             if (isLoadingRecordings && recordings.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -253,6 +261,7 @@ fun HomeScreen(
                 }
             } else if (recordings.isEmpty()) {
                 EmptyRecordingsView(
+                    strings = s,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -273,6 +282,7 @@ fun HomeScreen(
                     items(items = recordings, key = { it.id }) { item ->
                         RecordingListCard(
                             item = item,
+                            strings = s,
                             onPlay = { onPlayRecording(item) },
                             onShare = { onShareRecording(item) },
                             onDelete = { itemToDelete = item }
@@ -292,6 +302,8 @@ fun HomeScreen(
             contentColor = TextPrimary
         ) {
             QuickAudioBottomSheetContent(
+                lang = lang,
+                strings = s,
                 selectedMode = settings.audioMode,
                 onSelect = { mode ->
                     onSelectAudioMode(mode)
@@ -307,9 +319,9 @@ fun HomeScreen(
             containerColor = SurfaceDark,
             titleContentColor = TextPrimary,
             textContentColor = TextSecondary,
-            title = { Text("Padam Rakaman?") },
+            title = { Text(s.deleteDialogTitle) },
             text = {
-                Text("Fail \"${target.displayName}\" akan dipadam secara kekal daripada storan peranti.")
+                Text(s.deleteDialogMessage(target.displayName))
             },
             confirmButton = {
                 TextButton(
@@ -318,12 +330,12 @@ fun HomeScreen(
                         itemToDelete = null
                     }
                 ) {
-                    Text("Padam", color = RecordRed, fontWeight = FontWeight.Bold)
+                    Text(s.delete, color = RecordRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { itemToDelete = null }) {
-                    Text("Batal", color = TextSecondary)
+                    Text(s.cancel, color = TextSecondary)
                 }
             }
         )
@@ -333,6 +345,7 @@ fun HomeScreen(
 @Composable
 private fun StatusChipBar(
     settings: RecorderSettings,
+    strings: AppStrings,
     isFloatingActive: Boolean,
     isRecordingBusy: Boolean,
     onClickVideo: () -> Unit,
@@ -340,6 +353,7 @@ private fun StatusChipBar(
     onClickCountdown: () -> Unit,
     onClickFloating: () -> Unit
 ) {
+    val lang = settings.language
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -349,14 +363,14 @@ private fun StatusChipBar(
     ) {
         StatusPillChip(
             icon = Icons.Rounded.Videocam,
-            label = "${settings.resolution.shortLabel} • ${settings.frameRate.shortLabel}",
+            label = "${settings.resolution.localizedShortLabel(lang)} • ${settings.frameRate.shortLabel}",
             accent = AccentBlue,
             enabled = !isRecordingBusy,
             onClick = onClickVideo
         )
         StatusPillChip(
             icon = audioIconFor(settings.audioMode),
-            label = settings.audioMode.shortLabel,
+            label = settings.audioMode.localizedShortLabel(lang),
             accent = if (settings.audioMode == AudioSourceMode.NONE) TextSecondary else AccentGreen,
             enabled = !isRecordingBusy,
             onClick = onClickAudio
@@ -370,7 +384,7 @@ private fun StatusChipBar(
         )
         StatusPillChip(
             icon = Icons.Rounded.Layers,
-            label = if (isFloatingActive) "Terapung: On" else "Terapung: Off",
+            label = if (isFloatingActive) strings.floatingChipOn else strings.floatingChipOff,
             accent = if (isFloatingActive) RecordRed else TextSecondary,
             enabled = true,
             onClick = onClickFloating
@@ -417,6 +431,7 @@ private fun StatusPillChip(
 
 @Composable
 private fun StatusFeedbackBanner(
+    strings: AppStrings,
     isError: Boolean,
     message: String,
     onDismiss: () -> Unit
@@ -446,7 +461,7 @@ private fun StatusFeedbackBanner(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
-                contentDescription = "Tutup",
+                contentDescription = strings.close,
                 tint = TextSecondary,
                 modifier = Modifier.size(16.dp)
             )
@@ -457,6 +472,8 @@ private fun StatusFeedbackBanner(
 @Composable
 private fun ActiveRecordingCard(
     state: RecordingUiState,
+    lang: AppLanguage,
+    strings: AppStrings,
     modifier: Modifier = Modifier
 ) {
     val badgeColor = when (state.status) {
@@ -466,11 +483,11 @@ private fun ActiveRecordingCard(
         RecordingStatus.IDLE -> TextSecondary
     }
     val statusTitle = when (state.status) {
-        RecordingStatus.COUNTDOWN -> "Bermula dalam ${state.countdownRemaining} saat..."
-        RecordingStatus.RECORDING -> "Sedang Merakam"
-        RecordingStatus.PAUSED -> "Rakaman Dijeda"
-        RecordingStatus.STOPPING -> "Menyimpan Video..."
-        RecordingStatus.IDLE -> "Sedia"
+        RecordingStatus.COUNTDOWN -> strings.statusCountdown(state.countdownRemaining)
+        RecordingStatus.RECORDING -> strings.statusRecording
+        RecordingStatus.PAUSED -> strings.statusPaused
+        RecordingStatus.STOPPING -> strings.statusStopping
+        RecordingStatus.IDLE -> strings.ready
     }
 
     Card(
@@ -505,7 +522,7 @@ private fun ActiveRecordingCard(
                     )
                 }
                 Text(
-                    text = state.activeAudioMode.shortLabel,
+                    text = state.activeAudioMode.localizedShortLabel(lang),
                     color = TextSecondary,
                     style = MaterialTheme.typography.labelMedium
                 )
@@ -531,7 +548,7 @@ private fun ActiveRecordingCard(
                 )
 
                 Text(
-                    text = "Anggaran: ${formatFileSize(state.estimatedSizeBytes)}",
+                    text = strings.estimateSize(formatFileSize(state.estimatedSizeBytes)),
                     style = MaterialTheme.typography.labelMedium,
                     color = AccentBlue
                 )
@@ -543,6 +560,7 @@ private fun ActiveRecordingCard(
 @Composable
 private fun RecordingListCard(
     item: RecordingItem,
+    strings: AppStrings,
     onPlay: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit
@@ -593,7 +611,7 @@ private fun RecordingListCard(
                 IconButton(onClick = onPlay, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Main",
+                        contentDescription = strings.playAction,
                         tint = AccentGreen,
                         modifier = Modifier.size(22.dp)
                     )
@@ -601,7 +619,7 @@ private fun RecordingListCard(
                 IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
-                        contentDescription = "Kongsi",
+                        contentDescription = strings.shareAction,
                         tint = AccentBlue,
                         modifier = Modifier.size(19.dp)
                     )
@@ -609,7 +627,7 @@ private fun RecordingListCard(
                 IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Padam",
+                        contentDescription = strings.deleteAction,
                         tint = TextSecondary,
                         modifier = Modifier.size(19.dp)
                     )
@@ -670,7 +688,10 @@ private fun VideoThumbnailBox(uriString: String) {
 }
 
 @Composable
-private fun EmptyRecordingsView(modifier: Modifier = Modifier) {
+private fun EmptyRecordingsView(
+    strings: AppStrings,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier.padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -693,23 +714,24 @@ private fun EmptyRecordingsView(modifier: Modifier = Modifier) {
         }
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "Belum ada rakaman lagi",
+            text = strings.emptyRecordingsTitle,
             style = MaterialTheme.typography.titleMedium,
             color = TextPrimary,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Tekan butang Mula Rakam di bawah atau gunakan butang terapung di skrin. Video akan disimpan terus ke ${RecordingRepository.DISPLAY_FOLDER_PATH}.",
+            text = strings.emptyRecordingsBody(RecordingRepository.DISPLAY_FOLDER_PATH),
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
 private fun BottomControlDock(
+    strings: AppStrings,
     recordingState: RecordingUiState,
     onStartRecording: () -> Unit,
     onPauseResume: () -> Unit,
@@ -748,7 +770,7 @@ private fun BottomControlDock(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Mula Rakam",
+                                text = strings.startRecording,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -773,7 +795,7 @@ private fun BottomControlDock(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Batal (${recordingState.countdownRemaining}s)",
+                                text = strings.cancelCountdown(recordingState.countdownRemaining),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -800,7 +822,7 @@ private fun BottomControlDock(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isPaused) "Sambung" else "Jeda",
+                                text = if (isPaused) strings.resume else strings.pause,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -825,7 +847,7 @@ private fun BottomControlDock(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Berhenti",
+                                text = strings.stop,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -851,7 +873,7 @@ private fun BottomControlDock(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Menyimpan Video...",
+                                text = strings.savingVideo,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -865,6 +887,8 @@ private fun BottomControlDock(
 
 @Composable
 private fun QuickAudioBottomSheetContent(
+    lang: AppLanguage,
+    strings: AppStrings,
     selectedMode: AudioSourceMode,
     onSelect: (AudioSourceMode) -> Unit
 ) {
@@ -875,14 +899,14 @@ private fun QuickAudioBottomSheetContent(
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         Text(
-            text = "Pilih Sumber Audio",
+            text = strings.chooseAudioTitle,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = TextPrimary
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Sesetengah app ber-DRM sekat audio dalaman secara automatik.",
+            text = strings.drmAudioNote,
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary
         )
@@ -906,13 +930,13 @@ private fun QuickAudioBottomSheetContent(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = mode.label,
+                        text = mode.localizedLabel(lang),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (supported) TextPrimary else TextSecondary.copy(alpha = 0.5f)
                     )
                     Text(
-                        text = if (supported) mode.description else "Memerlukan Android 10 ke atas.",
+                        text = if (supported) mode.localizedDescription(lang) else strings.requiresAndroid10,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary.copy(alpha = if (supported) 0.9f else 0.5f)
                     )
