@@ -1,10 +1,10 @@
 {
-  "versionCode": 5,
-  "versionName": "1.0.5",
-  "latestVersion": "1.0.5",
-  "apkUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.5/ScreenCopy-v1.0.5-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.5/ScreenCopy-v1.0.5-signed.apk",
-  "size": 11503378,
-  "releaseNotes": "- Peningkatan prestasi dan kestabilan enjin rakaman skrin agar lebih lancar.\n- Kualiti rakaman audio yang lebih jelas dan konsisten.\n- Penambahbaikan pada servis latar belakang untuk mengelakkan gangguan semasa merakam.\n- Kemas kini pada paparan antaramuka untuk pengalaman pengguna yang lebih selesa.",
+  "versionCode": 6,
+  "versionName": "1.0.6",
+  "latestVersion": "1.0.6",
+  "apkUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.6/ScreenCopy-v1.0.6-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.6/ScreenCopy-v1.0.6-signed.apk",
+  "size": 11519762,
+  "releaseNotes": "- Menambah ciri kemas kini manual supaya anda boleh mendapatkan versi terkini dengan lebih mudah.\n- Sokongan muat turun kemas kini di latar belakang tanpa mengganggu penggunaan anda.\n- Proses pemasangan kemas kini yang lebih lancar dan automatik terus melalui aplikasi.",
   "updatedAt": "2026-12-16"
 }
