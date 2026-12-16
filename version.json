@@ -1,10 +1,10 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.6",
-  "latestVersion": "1.0.6",
-  "apkUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.6/ScreenCopy-v1.0.6-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.6/ScreenCopy-v1.0.6-signed.apk",
-  "size": 11519762,
-  "releaseNotes": "- Menambah ciri kemas kini manual supaya anda boleh mendapatkan versi terkini dengan lebih mudah.\n- Sokongan muat turun kemas kini di latar belakang tanpa mengganggu penggunaan anda.\n- Proses pemasangan kemas kini yang lebih lancar dan automatik terus melalui aplikasi.",
+  "versionCode": 10,
+  "versionName": "1.0.10",
+  "latestVersion": "1.0.10",
+  "apkUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.10/ScreenCopy-v1.0.10-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/ScreenCopy/releases/download/v1.0.10/ScreenCopy-v1.0.10-signed.apk",
+  "size": 11601682,
+  "releaseNotes": "- Mem",
   "updatedAt": "2026-12-16"
 }
