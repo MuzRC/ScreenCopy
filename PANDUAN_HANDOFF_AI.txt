@@ -140,9 +140,10 @@ REKOD STATUS KERJA
 - [Pembaikan Kompilasi #1] Membetulkan ralat tanda petik berganda tidak di-escape pada baris 312 dalam HomeScreen.kt (dialog pengesahan padam rakaman).
 - [Suis Dwibahasa BM/EN] Menambah kamus dwibahasa penuh (AppStrings.kt), simpanan bahasa DataStore, suis togol BM ↔ EN di skrin Tetapan, dan terjemahan serta-merta seluruh aplikasi.
 - [Log Ralat + Auto-Fit Encoder + Kawalan Sembunyi & Padam Skrin] Menambah ErrorLogger.kt & kad Diagnostik Log Ralat (Lihat/Salin/Padam) di Tetapan, membaiki had dimensi encoder H.264 secara automatik melalui MediaCodecInfo.VideoCapabilities + sandaran 720p dalam ScreenRecorderEngine.kt, menambah suis Sembunyi Butang Masa Rakam, Zon Double-Tap Halimunan (FloatingControlService.kt), dan Henti Bila Skrin Padam (ScreenRecordService.kt) lengkap dengan terjemahan dwibahasa BM/EN.
+- [Pembaikan Kompilasi #2] Membetulkan ralat jenis argumen Uri? kepada Uri (smart-cast dalam runCatching) pada fungsi prepareMuxer dalam ScreenRecorderEngine.kt dengan menyimpan output.mediaStoreUri ke pemboleh ubah setempat.
 
 [SEDANG DILAKSANAKAN]
-- [Log Ralat + Auto-Fit Encoder + Kawalan Sembunyi & Padam Skrin] Pengekstrakan fail ZIP kemaskini, git push ke GitHub MuzRC/ScreenCopy, kompilasi APK rilis melalui GitHub Actions, serta ujian rakaman 1080p/720p, mod sembunyi butang + double-tap, henti bila skrin padam, dan semakan log ralat oleh pengguna.
+- [Pembaikan Kompilasi #2] Pengekstrakan fail ZIP pembaikan ScreenRecorderEngine.kt, git push ke GitHub MuzRC/ScreenCopy, kompilasi semula APK rilis melalui GitHub Actions, serta ujian rakaman 1080p/720p, mod sembunyi butang + double-tap, henti bila skrin padam, dan semakan log ralat oleh pengguna.
 
 [DALAM PERANCANGAN]
 - [Pasca-Ujian V2] Semakan log diagnostik sekiranya masih terdapat isu khusus perkakasan serta penalaan halus seterusnya.

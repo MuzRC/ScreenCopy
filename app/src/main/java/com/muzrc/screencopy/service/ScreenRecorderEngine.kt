@@ -407,11 +407,12 @@ class ScreenRecorderEngine(
     }
 
     private fun prepareMuxer() {
-        mediaMuxer = if (output.mediaStoreUri != null) {
+        val uri = output.mediaStoreUri
+        mediaMuxer = if (uri != null) {
             val pfd = runCatching {
-                context.contentResolver.openFileDescriptor(output.mediaStoreUri, "rw")
-            }.getOrNull() ?: context.contentResolver.openFileDescriptor(output.mediaStoreUri, "w")
-                ?: throw IllegalStateException("Gagal membuka destinasi MediaStore (${output.mediaStoreUri}).")
+                context.contentResolver.openFileDescriptor(uri, "rw")
+            }.getOrNull() ?: context.contentResolver.openFileDescriptor(uri, "w")
+                ?: throw IllegalStateException("Gagal membuka destinasi MediaStore ($uri).")
             outputPfd = pfd
             MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         } else {
