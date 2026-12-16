@@ -33,12 +33,18 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 │           │               │   ├── AppPreferences.kt
 │           │               │   ├── RecorderModels.kt
 │           │               │   └── RecordingRepository.kt
-│           │               └── service
-│           │                   ├── FloatingControlService.kt
-│           │                   ├── ProjectionRequestActivity.kt
-│           │                   ├── RecordingStateHolder.kt
-│           │                   ├── ScreenRecordService.kt
-│           │                   └── ScreenRecorderEngine.kt
+│           │               ├── service
+│           │               │   ├── FloatingControlService.kt
+│           │               │   ├── ProjectionRequestActivity.kt
+│           │               │   ├── RecordingStateHolder.kt
+│           │               │   ├── ScreenRecordService.kt
+│           │               │   └── ScreenRecorderEngine.kt
+│           │               └── update
+│           │                   ├── ApkInstaller.kt
+│           │                   ├── UpdateChecker.kt
+│           │                   ├── UpdateDownloadService.kt
+│           │                   ├── UpdateModels.kt
+│           │                   └── UpdateStateHolder.kt
 │           └── res
 │               ├── drawable
 │               │   ├── ic_launcher_bg.xml
@@ -57,7 +63,7 @@ Secrets GitHub: GEMINI_API_KEY, KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_
 ├── gradle.properties
 └── settings.gradle.kts
 
-18 directories, 26 files
+19 directories, 31 files
 
 --- TAMAT STRUKTUR FAIL ---
 
@@ -98,9 +104,9 @@ SPESIFIKASI & PELAN DIPERSETUJUI
    - Notifikasi: Kawalan Jeda/Sambung & Berhenti semasa rakaman, notifikasi ringan butang terapung aktif, serta bar kemajuan % semasa muat turun kemaskini.
 
 5. Sistem Kemaskini Manual Dalam App:
-   - Semakan versi manual merujuk fail version.json di repositori GitHub MuzRC/ScreenCopy.
+   - Semakan versi manual merujuk fail version.json di repositori GitHub MuzRC/ScreenCopy (dengan sandaran automatik GitHub Releases API).
    - Muat turun fail APK secara berterusan walaupun skrin padam menggunakan Foreground Service (jenis dataSync) + PARTIAL_WAKE_LOCK + OkHttp dengan live progress StateFlow.
-   - Simpanan APK dalam folder dalaman app (getExternalFilesDir/Download) & semakan integriti saiz/pakej sebelum pemasangan.
+   - Simpanan APK dalam folder dalaman app (getExternalFilesDir/Download) & semakan integriti saiz + PackageManager sebelum pemasangan.
    - Butang Pasang APK (Install) selepas muat turun 100% menggunakan FileProvider dan semakan izin REQUEST_INSTALL_PACKAGES.
 
 ==================================================
@@ -110,11 +116,11 @@ REKOD STATUS KERJA
 - [Perancangan Penuh] Memuktamadkan enjin rakaman skrin & audio, butang terapung kekal atas skrin (START/PAUSE/STOP), sistem kemaskini manual latar belakang, dan reka bentuk UI 2 skrin.
 - [Persediaan GitHub] Mewujudkan repositori MuzRC/ScreenCopy (branch main), menetapkan 5 GitHub Actions Secrets, serta menjana PANDUAN_HANDOFF_AI.txt dan .github/workflows/build-apk.yml.
 - [Fasa 1] Menjana asas projek Android Gradle, AndroidManifest.xml, sumber res (ikon, tema, file_paths.xml, strings.xml), serta lapisan data (RecorderModels.kt, AppPreferences.kt, RecordingRepository.kt).
-- [Fasa 2] Menjana enjin rakaman skrin & audio serta butang terapung (RecordingStateHolder.kt, ScreenRecorderEngine.kt dengan MediaCodec + MediaMuxer + AudioPlaybackCapture + Pause/Resume, ScreenRecordService.kt patuh Android 14/15, ProjectionRequestActivity.kt lutsinar, dan FloatingControlService.kt overlay boleh heret).
+- [Fasa 2] Menjana enjin rakaman skrin & audio serta butang terapung (RecordingStateHolder.kt, ScreenRecorderEngine.kt, ScreenRecordService.kt, ProjectionRequestActivity.kt, dan FloatingControlService.kt).
+- [Fasa 3] Menjana sistem kemaskini manual dalam app (UpdateModels.kt, UpdateStateHolder.kt, UpdateChecker.kt baca version.json & fallback Releases API, UpdateDownloadService.kt latar belakang walau skrin padam dengan PARTIAL_WAKE_LOCK, dan ApkInstaller.kt dengan semakan integriti & FileProvider).
 
 [SEDANG DILAKSANAKAN]
-- [Fasa 2] Pengekstrakan fail ZIP Fasa 2 ke dalam repositori tempatan Termux oleh pengguna sebelum meneruskan penjanaan Fasa 3.
+- [Fasa 3] Pengekstrakan fail ZIP Fasa 3 ke dalam repositori tempatan Termux oleh pengguna sebelum meneruskan penjanaan Fasa 4 (Fasa Akhir).
 
 [DALAM PERANCANGAN]
-- [Fasa 3] Pembinaan sistem kemaskini manual dalam app (UpdateModels.kt, UpdateStateHolder.kt, UpdateChecker.kt, UpdateDownloadService.kt, ApkInstaller.kt).
 - [Fasa 4] Pembinaan UI Jetpack Compose lengkap & penyambungan utama (Theme.kt, HomeScreen.kt, SettingsScreen.kt, MainViewModel.kt, MainActivity.kt) diikuti kompilasi penuh APK melalui GitHub Actions.
